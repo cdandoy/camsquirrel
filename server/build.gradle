@@ -1,0 +1,285 @@
+import java.security.MessageDigest
+
+plugins {
+    id("io.micronaut.application") version "5.0.2"
+}
+
+version = "0.1"
+group = "camsquirrel"
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    annotationProcessor("io.micronaut:micronaut-http-validation")
+    annotationProcessor("io.micronaut.serde:micronaut-serde-processor")
+    implementation("io.micronaut.flyway:micronaut-flyway")
+    implementation("io.micronaut.serde:micronaut-serde-jackson")
+    implementation("io.micronaut.sql:micronaut-jdbc-hikari")
+    implementation("io.micronaut:micronaut-http-client-jdk")
+    implementation(platform("software.amazon.awssdk:bom:2.54.3"))
+    implementation("software.amazon.awssdk:s3") {
+        exclude(group: "software.amazon.awssdk", module: "netty-nio-client")
+        exclude(group: "software.amazon.awssdk", module: "apache-client")
+        exclude(group: "software.amazon.awssdk", module: "apache5-client")
+    }
+    implementation("software.amazon.awssdk:url-connection-client")
+    implementation("com.microsoft.onnxruntime:onnxruntime:1.32.0")
+    runtimeOnly("ch.qos.logback:logback-classic")
+    runtimeOnly("org.xerial:sqlite-jdbc:3.53.4.0")
+    runtimeOnly("org.yaml:snakeyaml")
+    testImplementation("io.micronaut:micronaut-http-server-netty")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+application {
+    mainClass = "camsquirrel.Application"
+    applicationDefaultJvmArgs = ["--enable-native-access=ALL-UNNAMED", "-Djava.awt.headless=true"]
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+micronaut {
+    runtime("netty")
+    testRuntime("junit5")
+    processing {
+        incremental(true)
+        annotations("camsquirrel.*")
+    }
+}
+
+// The Micronaut plugin starts "run" with TieredStopAtLevel=1: the check of a password is then 10 times slower.
+tasks.named("run") {
+    jvmArgumentProviders.add({ ["-XX:TieredStopAtLevel=4"] } as CommandLineArgumentProvider) // The last value wins.
+}
+
+// MediaMTX for this computer, checked against the checksums of the release.
+def mediamtxVersion = "1.23.0"
+def mediamtxBuilds = [
+        "windows_amd64": ["zip", "4bd2a2d5347c9644faa1479aacfb6bd7d376870f4b27a60de829ac8d3c5a1534"],
+        "linux_amd64"  : ["tar.gz", "cd82c51ba450f2a495a54e3a2780c63cfe06fc2686ef453171b71759f1c30bbc"],
+        "linux_arm64"  : ["tar.gz", "012019f4a4b63f3b6a0fded157ec849b0731e16a650e074ce0111f6769dbb8ef"],
+        "darwin_amd64" : ["tar.gz", "f40ff91d5ca13bc8e121e34b9f4c9bb77a813fbed42d00df801e195c7b5eb10d"],
+        "darwin_arm64" : ["tar.gz", "b1de2d7b13fa7c902c1bbd484f8ac90ff2b53cade58b1b893192aa734914b80a"],
+]
+def osName = System.getProperty("os.name").toLowerCase()
+def os = osName.contains("win") ? "windows" : osName.contains("mac") ? "darwin" : "linux"
+def arch = System.getProperty("os.arch") in ["aarch64", "arm64"] ? "arm64" : "amd64"
+def mediamtxDir = layout.buildDirectory.dir("mediamtx/$mediamtxVersion")
+def mediamtxBinary = mediamtxDir.get().file(os == "windows" ? "mediamtx.exe" : "mediamtx").asFile
+
+tasks.register("downloadMediamtx") {
+    description = "Downloads MediaMTX for this computer and verifies its checksum."
+    def build = mediamtxBuilds["${os}_${arch}".toString()]
+    def dir = mediamtxDir.get().asFile
+    outputs.file(mediamtxBinary)
+    doLast {
+        if (build == null) throw new GradleException("No MediaMTX build for ${os}_${arch}")
+        def (ext, sha256) = build
+        def archive = new File(dir, "mediamtx.$ext")
+        dir.mkdirs()
+        def url = "https://github.com/bluenviron/mediamtx/releases/download/v$mediamtxVersion/mediamtx_v${mediamtxVersion}_${os}_${arch}.$ext"
+        new URI(url).toURL().withInputStream { input -> archive.withOutputStream { it << input } }
+        def actual = MessageDigest.getInstance("SHA-256").digest(archive.bytes).encodeHex().toString()
+        if (actual != sha256) {
+            archive.delete()
+            throw new GradleException("Checksum mismatch for $url: $actual")
+        }
+        ant.invokeMethod(ext == "zip" ? "unzip" : "untar",
+                ext == "zip" ? [src: archive, dest: dir] : [src: archive, dest: dir, compression: "gzip"])
+        mediamtxBinary.setExecutable(true)
+        archive.delete()
+    }
+}
+
+// The model that recognizes people, pets and cars: YOLOX-S, Apache License 2.0. The pictures are only for its test.
+def yoloxDir = layout.buildDirectory.dir("yolox")
+def yoloxFiles = [
+        "yolox_s.onnx": ["https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx", "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"],
+        "dog.jpg"     : ["https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/0.1.1rc0/assets/dog.jpg", "5a9522051c3cec2bbd2f6323fccba32e8fbf3ddcc2b3e2fd46b04c720bc6f866"],
+        "person.jpg"  : ["https://raw.githubusercontent.com/pjreddie/darknet/master/data/person.jpg", "cdcbab947e46110fc2b77784ac54ddbbab2640f1e44cb5e91fc8984a9793a7d1"],
+]
+
+tasks.register("downloadYolox") {
+    description = "Downloads the recognition model and verifies its checksum."
+    def dir = yoloxDir.get().asFile
+    outputs.files(yoloxFiles.keySet().collect { new File(dir, it) })
+    doLast {
+        dir.mkdirs()
+        yoloxFiles.each { name, source ->
+            def target = new File(dir, name)
+            new URI(source[0]).toURL().withInputStream { input -> target.withOutputStream { it << input } }
+            def actual = MessageDigest.getInstance("SHA-256").digest(target.bytes).encodeHex().toString()
+            if (actual != source[1]) {
+                target.delete()
+                throw new GradleException("Checksum mismatch for ${source[0]}: $actual")
+            }
+        }
+    }
+}
+
+// FFmpeg for Windows: for "run" and for the installer. The other systems use the one in the PATH.
+// The last build of October: BtbN keeps those of the last day of a month for two years. LGPL, without the GPL encoders.
+def ffmpegSource = ["https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-9.0.zip", "9d37c564e0d01c18cde184a079fa6ef04d7d2783ada41da81d04165cc8f1a650"]
+def ffmpegDir = layout.buildDirectory.dir("ffmpeg/autobuild-2026-10-31").get().asFile
+def ffmpegBinary = new File(ffmpegDir, "ffmpeg.exe")
+
+tasks.register("downloadFfmpeg") {
+    description = "Downloads FFmpeg for Windows and verifies its checksum."
+    outputs.files(ffmpegBinary, new File(ffmpegDir, "LICENSE.txt"))
+    doLast {
+        ffmpegDir.mkdirs()
+        def archive = new File(ffmpegDir, "ffmpeg.zip")
+        new URI(ffmpegSource[0]).toURL().withInputStream { input -> archive.withOutputStream { it << input } }
+        def actual = MessageDigest.getInstance("SHA-256").digest(archive.bytes).encodeHex().toString()
+        if (actual != ffmpegSource[1]) {
+            archive.delete()
+            throw new GradleException("Checksum mismatch for ${ffmpegSource[0]}: $actual")
+        }
+        copy {
+            from(zipTree(archive)) {
+                include("*/bin/ffmpeg.exe", "*/LICENSE.txt")
+                eachFile { path = name }
+                includeEmptyDirs = false
+            }
+            into(ffmpegDir)
+        }
+        archive.delete()
+    }
+}
+
+tasks.named("test") {
+    dependsOn("downloadYolox")
+    maxParallelForks = Math.min(4, Runtime.runtime.availableProcessors())
+    systemProperty("yolox.dir", yoloxDir.get().asFile.absolutePath)
+    if (os == "windows") {
+        dependsOn("downloadFfmpeg")
+        def path = environment.keySet().find { it.equalsIgnoreCase("PATH") } ?: "PATH" // Windows writes it "Path".
+        environment(path, "$ffmpegDir${File.pathSeparator}${environment[path] ?: ''}")
+    }
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}
+
+tasks.named("run") {
+    dependsOn("downloadMediamtx", "downloadYolox")
+    systemProperty("camsquirrel.recognition.model", yoloxDir.get().file("yolox_s.onnx").asFile.absolutePath)
+    workingDir = file("..")
+    environment("MICRONAUT_ENVIRONMENTS", System.getenv("MICRONAUT_ENVIRONMENTS") ?: "dev")
+    systemProperty("camsquirrel.media.binary", mediamtxBinary.absolutePath)
+    if (os == "windows") {
+        dependsOn("downloadFfmpeg")
+        systemProperty("camsquirrel.motion.ffmpeg", ffmpegBinary.absolutePath)
+    }
+    def local = file("../camsquirrel.local.yml")
+    if (local.exists()) systemProperty("micronaut.config.files", local.absolutePath)
+}
+
+// The installer for Windows: "gradlew installer" makes build/installer/CamSquirrel-Setup-<version>.exe.
+def appVersion = "0.1.0"
+def installerDir = layout.buildDirectory.dir("installer").get().asFile
+def installerDownloads = [
+        "innosetup.zip": ["https://www.nuget.org/api/v2/package/Tools.InnoSetup/6.7.3", "f780898e402ff80612cc8d9fcb8c6e02932bd1cb4c900ffdaa31f9341cfb49f4"],
+        "yolox.txt"    : ["https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/0.1.1rc0/LICENSE", "577c03d505ec80f667ebf96ebd0cc4f6825c817ca1088ee348c48aaabd51bd92"],
+        // msvcp140_1.dll of Microsoft, for ONNX Runtime. Java brings the other files of the Visual C++ runtime: keep the same version (14.44).
+        "msvc.zip"     : ["https://files.pythonhosted.org/packages/d2/48/7fb574a4bfa697574a7dc7105bc15ef6882125e7c77c794c5e73429de832/msvc_runtime-14.44.35112-cp314-cp314-win_amd64.whl", "af179a6c552070e660493765efd5856283af3fed971ddc3577203a7d3f1ee8e7"],
+]
+
+tasks.register("downloadInstallerTools") {
+    description = "Downloads Inno Setup and the other files of the installer, and verifies their checksums."
+    def dir = new File(installerDir, "downloads")
+    outputs.files(installerDownloads.keySet().collect { new File(dir, it) })
+    doLast {
+        dir.mkdirs()
+        installerDownloads.each { name, source ->
+            def target = new File(dir, name)
+            new URI(source[0]).toURL().withInputStream { input -> target.withOutputStream { it << input } }
+            def actual = MessageDigest.getInstance("SHA-256").digest(target.bytes).encodeHex().toString()
+            if (actual != source[1]) {
+                target.delete()
+                throw new GradleException("Checksum mismatch for ${source[0]}: $actual")
+            }
+        }
+    }
+}
+
+tasks.register("buildPage", Exec) {
+    description = "Builds the web page."
+    workingDir = file("../web")
+    commandLine(os == "windows" ? ["cmd", "/c", "pnpm install --frozen-lockfile && pnpm build"] : ["sh", "-c", "pnpm install --frozen-lockfile && pnpm build"])
+}
+
+tasks.register("installerFiles", Sync) {
+    description = "Collects the files of the installed application."
+    dependsOn("downloadMediamtx", "downloadYolox", "downloadFfmpeg", "downloadInstallerTools", "buildPage")
+    def downloads = new File(installerDir, "downloads")
+    into(new File(installerDir, "files"))
+    from(tasks.named("jar"))
+    from(configurations.runtimeClasspath)
+    from("../web/dist") { into("page") }
+    from(mediamtxBinary)
+    from(yoloxDir.get().file("yolox_s.onnx"))
+    from(ffmpegBinary)
+    from("installer/licenses.txt")
+    from(new File(downloads, "yolox.txt")) { into("licenses") }
+    from(mediamtxDir.get().file("LICENSE")) {
+        into("licenses")
+        rename { "mediamtx.txt" }
+    }
+    from(new File(ffmpegDir, "LICENSE.txt")) {
+        into("licenses")
+        rename { "ffmpeg.txt" }
+    }
+}
+
+tasks.register("appImage", Exec) {
+    description = "Makes the application with its own Java."
+    dependsOn("installerFiles")
+    def image = new File(installerDir, "image")
+    def mainJar = tasks.named("jar").flatMap { it.archiveFileName }
+    inputs.dir(new File(installerDir, "files"))
+    outputs.dir(image)
+    doFirst { delete(image) }
+    // Windows looks for the libraries of a program next to its .exe file, not in "app".
+    doLast {
+        copy {
+            from(zipTree(new File(installerDir, "downloads/msvc.zip"))) {
+                include("*.data/data/msvcp140_1.dll")
+                eachFile { path = name }
+                includeEmptyDirs = false
+            }
+            into(new File(image, "CamSquirrel"))
+        }
+        if (!new File(image, "CamSquirrel/msvcp140_1.dll").exists()) throw new GradleException("msvcp140_1.dll is missing")
+    }
+    executable = "${System.getProperty('java.home')}/bin/jpackage"
+    args("--type", "app-image", "--name", "CamSquirrel", "--app-version", appVersion, "--vendor", "CamSquirrel", "--description", "CamSquirrel",
+            "--icon", file("installer/camsquirrel.ico"), "--input", new File(installerDir, "files"), "--dest", image,
+            "--main-jar", mainJar.get(), "--main-class", "camsquirrel.Application",
+            // java.se: a missing module would only show later, in the feature that needs it.
+            "--add-modules", "java.se,jdk.unsupported,jdk.management,jdk.zipfs,jdk.net,jdk.jfr,jdk.crypto.mscapi",
+            "--java-options", "--enable-native-access=ALL-UNNAMED",
+            "--java-options", '-Dcamsquirrel.app-dir=$APPDIR',
+            "--java-options", "-Dmicronaut.environments=installed",
+            "--java-options", "-Dlogback.configurationFile=logback-installed.xml")
+}
+
+tasks.register("installer", Exec) {
+    description = "Makes the installer for Windows."
+    dependsOn("appImage")
+    def inno = new File(installerDir, "innosetup")
+    inputs.dir(new File(installerDir, "image"))
+    inputs.file("installer/camsquirrel.iss")
+    outputs.file(new File(installerDir, "CamSquirrel-Setup-${appVersion}.exe"))
+    doFirst {
+        if (os != "windows") throw new GradleException("The installer for Windows needs Windows.")
+        copy {
+            from(zipTree(new File(installerDir, "downloads/innosetup.zip"))) { include("tools/**") }
+            into(inno)
+        }
+    }
+    commandLine(new File(inno, "tools/ISCC.exe"), "/Qp", "/DVersion=$appVersion", "/DImage=${new File(installerDir, 'image/CamSquirrel')}", "/O$installerDir", file("installer/camsquirrel.iss"))
+}

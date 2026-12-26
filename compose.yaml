@@ -1,0 +1,27 @@
+# Development services: an S3 test store and a simulated RTSP camera.
+name: camsquirrel
+services:
+  # Web interface: http://127.0.0.1:8485/ui (access key and secret key below)
+  s3:
+    image: versity/versitygw:v1.12.0
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /data/camsquirrel && exec versitygw --port :7070 --webui-s3-prefix /ui --webui-gateways http://127.0.0.1:8485 --webui-admin-gateways http://127.0.0.1:8485 posix /data"]
+    environment:
+      ROOT_ACCESS_KEY: camsquirrel-dev
+      ROOT_SECRET_KEY: camsquirrel-dev-secret
+    ports: ["127.0.0.1:8485:7070"]
+    volumes: ["s3:/data"]
+  # Only with "camsquirrel.simulated-camera: true": docker compose --profile simulated up -d
+  camera:
+    profiles: [simulated]
+    image: bluenviron/mediamtx:1.23.0-ffmpeg
+    environment:
+      MTX_PATHS_STREAM1_RUNONINITRESTART: "yes"
+      MTX_PATHS_STREAM1_RUNONINIT: >-
+        ffmpeg -nostdin -loglevel warning -re
+        -f lavfi -i testsrc2=size=1280x720:rate=15
+        -f lavfi -i sine=frequency=440:sample_rate=8000
+        -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -pix_fmt yuv420p -g 30 -b:v 1000k
+        -c:a pcm_alaw -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/stream1
+    ports: ["127.0.0.1:8486:8554"]
+volumes:
+  s3:

@@ -1,0 +1,9 @@
+# Development: the S3 test store of compose.yaml.
+camsquirrel:
+  s3:
+    endpoint: http://127.0.0.1:8485
+    region: us-east-1
+    bucket: camsquirrel
+    access-key: camsquirrel-dev
+    secret-key: camsquirrel-dev-secret
+    path-style: true

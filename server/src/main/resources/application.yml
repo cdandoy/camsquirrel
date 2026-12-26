@@ -1,0 +1,45 @@
+micronaut:
+  # By default, empty lists are left out, and the web page cannot read them.
+  serde:
+    serialization:
+      inclusion: ALWAYS
+  application:
+    name: camsquirrel
+  server:
+    # The web server (Vite) forwards the requests of other computers.
+    host: 127.0.0.1
+    port: 8480
+
+datasources:
+  default:
+    url: "jdbc:sqlite:${camsquirrel.data-dir}/camsquirrel.db?journal_mode=WAL&busy_timeout=5000&foreign_keys=on&transaction_mode=IMMEDIATE"
+    driver-class-name: org.sqlite.JDBC
+    maximum-pool-size: 4
+
+flyway:
+  datasources:
+    default:
+      enabled: true
+
+camsquirrel:
+  # The default is the folder for the data of the user on this system, see DataDirectory:
+  # data-dir: /path/to/the/data
+  # Adds the camera of compose.yaml (profile "simulated"). It records about 12 GB per day.
+  simulated-camera: false
+  recording:
+    segment-duration: 10s
+    full-retention: 1h
+    local-retention: 7d
+    remote-retention: 30d
+  motion:
+    ffmpeg: ffmpeg
+    margin: 10s
+    photo-interval: 10s
+  recognition:
+    min-score: 0.4
+  media:
+    binary: mediamtx
+    api-port: 8481
+    webrtc-port: 8482
+    webrtc-udp-port: 8483
+    rtsp-port: 8484

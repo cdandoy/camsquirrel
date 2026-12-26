@@ -1,0 +1,212 @@
+# CamSquirrel: technical notes
+
+How CamSquirrel works, how to build it and how to configure it. For an overview, see the [README](../README.md).
+
+## Users
+
+- The first person who opens the page creates the first account, an administrator. From another
+  computer, this needs a code from a file in the data folder.
+- An administrator adds others on the page Settings, tab **Users**: by hand, or with a QR code. The new user scans it,
+  with the app or the camera of the phone, and chooses a name and a password. The administrator chooses what the new
+  user can see.
+- **Your own phone:** on the page Account, "Sign in on a mobile device" asks for your password and shows a QR code. "Scan QR
+  code" in the app then signs the phone in as you. The code works one time, for 2 minutes.
+- After each wrong password there is a pause (1 s, 3 s, 9 s, 27 s). The fifth one locks the account. An
+  administrator unlocks it there; a new password also unlocks it.
+- A browser stays signed in, also after it closes, until 90 days without use. To change something (settings,
+  cameras, users), an administrator must have entered the password in this browser in the last 60 minutes.
+- **Forgotten password:** an administrator shows a QR code for a new one (tab Users, key icon). Without
+  an administrator, use "Forgot your password?" on the login page. The server writes a code to
+  `access-code.txt` in the data folder, valid for 15 minutes.
+
+## How it works
+
+- `server/`: Micronaut (Java 25). It starts MediaMTX as a child process, indexes the segments in SQLite,
+  uploads them, applies the retention and serves the playback as HLS.
+- `mobile/`: the app for phones, see below.
+- `web/`: React + Vite + Tailwind. Live view over WebRTC, playback with hls.js.
+- MediaMTX pulls the RTSP streams, writes fMP4 segments of about 10 s and serves the live view. It calls
+  the server when a segment is complete.
+- A local file is never deleted before its upload has succeeded.
+
+## Run it
+
+You need JDK 25, Node, pnpm, Docker, and `curl` on the path.
+
+```bash
+docker compose up -d               # S3 test store
+cd server && ./gradlew run         # downloads MediaMTX the first time
+cd web && pnpm install && pnpm dev # in another terminal
+```
+
+Open http://127.0.0.1:5480.
+
+The S3 test store has a web interface at http://127.0.0.1:8485/ui. Sign in with the access key and the
+secret key of `server/src/main/resources/application-dev.yml`.
+
+## Mobile app
+
+`mobile/` is a React Native app (Expo) for Android and iOS. Sign in, watch the cameras live, and see the motions of a day with their
+photos and recordings. Portrait shows all cameras; landscape shows one on the full screen: a swipe shows the next one, and two fingers zoom.
+It uses the same API as the web page. The connection is not encrypted yet, so it is only for your own network.
+
+You need the Android SDK (`ANDROID_HOME`) and JDK 21 (`JAVA_HOME`). Expo Go does not work, because WebRTC is native code.
+
+```bash
+cd mobile && pnpm install
+pnpm android                       # builds the app, installs it on the emulator or phone, and starts it
+pnpm start                         # later: only the development server
+```
+
+On the Android emulator, the address of this computer is `10.0.2.2`. The folder `mobile/android` is generated: change
+`app.json` or `plugins/` instead.
+
+## The installer for Windows
+
+`cd server && ./gradlew installer` makes `server/build/installer/CamSquirrel-Setup-<version>.exe`. It needs a JDK 25, Node with
+pnpm, and an internet connection for the first build. The version is `appVersion` in `build.gradle`.
+
+- The installer contains Java, MediaMTX, FFmpeg (LGPL build), the Visual C++ runtime and the recognition model: nothing else is necessary on the PC.
+- It installs for the current user in `%LOCALAPPDATA%\Programs\CamSquirrel`. Only the firewall rule needs an administrator.
+- CamSquirrel starts when this user signs in to Windows, and shows an icon next to the clock. **Before the sign-in, nothing is
+  recorded.** The page is at http://127.0.0.1:5480, also for the phones in the network.
+- A new installer updates the old version. The uninstaller does not delete the data folder.
+- The logs are in `logs` in the data folder.
+- The installed application and the development server use the same data folder. Only one of them can run at a time.
+
+## The data folder
+
+The database (`camsquirrel.db`, SQLite), the keys, the recordings and the photos are in one folder:
+
+- Windows: `%LOCALAPPDATA%\CamSquirrel`
+- macOS: `~/Library/Application Support/CamSquirrel`
+- Linux: `$XDG_DATA_HOME/camsquirrel`, or `~/.local/share/camsquirrel`
+
+To use another folder, set `camsquirrel.data-dir` or the environment variable `CAMSQUIRREL_DATA_DIR`. To move the data, stop
+the server and move the whole folder.
+
+## Cameras
+
+Add and remove cameras on the page **Cameras**. The name of a camera opens its settings and its motion zones. **Test** in the form tries the address, the login and the streams. The database keeps them, with encrypted passwords.
+The key is `secret.key` in the data folder: a backup needs both files.
+
+If you remove a camera, the server also deletes all its recordings, on the local disk and on S3.
+
+For a Tapo camera, create the account in the Tapo app: Device Settings > Advanced Settings > Camera
+Account. If the camera refuses a correct login, restart the camera. Some doorbells need wired
+power and an always-on mode.
+
+A refused login is tried again after 1 minute, then 2, 4 ... up to 30, because cameras can block an
+account after many failures.
+
+### Motion detection
+
+On Windows, `gradlew run` downloads FFmpeg. On other systems, the server needs `ffmpeg` in the `PATH`, or its location in `camsquirrel.motion.ffmpeg`. For each camera, FFmpeg
+decodes the low-quality stream (`/stream2` on a Tapo camera) to 5 small grey pictures per second. The server compares
+them with a background that it learns, and saves each motion as an event (page **Motion**). A click on an event plays
+the recordings of all cameras at the same time.
+
+A camera can have **motion zones**: polygons over the picture, on the page of the camera. Then only motion inside them counts.
+Without a zone, the whole picture counts. The zones apply without an interruption of the recording.
+
+A camera keeps only the recordings with motion and 10 s before and after it (`camsquirrel.motion.margin`), or all of
+them. A recording without motion stays on the local disk for one hour (page Settings) and is never uploaded. If the detection did not work during a
+recording, the server keeps it.
+
+The server also takes a photo at the start of each motion, and then one each 10 s (`camsquirrel.motion.photo-interval`).
+The photos come from the recording, 1280 pixels wide. They are only on the local disk, in `photos` in the data folder, and stay as long
+as the event.
+
+### People, pets and cars
+
+The server looks for people, pets (cats and dogs) and cars, and the page **Motion** can show only one of them. It looks at
+each photo, and at one picture per second between them (page Settings, tab **Motion**). A picture that shows something new
+becomes a photo.
+This runs on the computer itself: no photo leaves it. The model is [YOLOX-S](https://github.com/Megvii-BaseDetection/YOLOX)
+(Apache License 2.0), with ONNX Runtime. Gradle downloads it for the development; otherwise set its file in
+`camsquirrel.recognition.model`. Without the file, nothing is recognized.
+
+### Cameras in the configuration file
+
+`camsquirrel.local.yml` in the root folder can also define cameras. Git ignores this file. The server
+copies each camera to the database one time. After that, a change in the file has no effect.
+
+```yaml
+camsquirrel:
+  cameras:
+    garage:                 # id: a-z, 0-9 and '-'
+      name: Garage
+      host: 192.168.1.50
+      username: my-camera-account
+      password: "my-camera-password"
+```
+
+## Remote storage
+
+Configure S3 or a compatible store on the page Settings, tab **Remote storage**. The secret key is stored encrypted.
+
+- In place of an access key, choose an AWS profile. The server reads `~/.aws/config` and `credentials` of the user that
+  runs it. A profile with `credential_process` gives temporary credentials, for example with IAM Roles Anywhere:
+  `credential_process = aws_signing_helper credential-process --certificate ... --private-key ... --trust-anchor-arn ...
+  --profile-arn ... --role-arn ...`. A profile that needs a sign-in in the browser (SSO) does not work directly.
+- Turned off, new recordings stay on the local disk only. Those in the store can be played until their retention ends.
+- The page estimates the cost, only for AWS: the uploads of a day, and the storage of its recordings until their retention
+  ends, with the prices of S3 Standard in `web/src/cost.ts`.
+- With another endpoint, bucket or folder, the recordings that are still on the local disk are uploaded there. The server
+  forgets the others, and deletes nothing at the old place.
+
+### Encryption and recovery
+
+The server encrypts each recording before the upload (AES-256-GCM). Each installation creates its own key at its first
+start, in `encryption.keys` in the data folder. The local recordings are not encrypted.
+
+- **Save the recovery code** (Settings, tab Remote storage, button **Backup**): it is a copy of the key. Without the key, nobody can read the
+  recordings in the store.
+- After the loss of a computer, choose **Restore from a lost computer** on the new installation, after the first account. It
+  asks for the bucket, the code and the camera passwords. Do this before you add cameras, or they can appear twice. It
+  finds the recordings, the motions and the cameras again, but not the photos, the users and the camera passwords.
+- The code stays the same after a restore. The key of the new installation is kept only if it has encrypted something.
+- The names of the objects are not encrypted. They show the camera ids and the times, and tell a restore all it needs:
+  `install-<key id>/<camera>/<day>/<start>_<duration>_<header size>_<sound>_<m: motion, n: none>.csq`.
+- To get a normal video file, use the download button on the page Motion.
+
+### Object Lock
+
+An option for a bucket with S3 Object Lock, which AWS turns on together with versioning. Each new recording is then locked
+in compliance mode until the end of its retention: nobody can delete it earlier, not even the owner of the account.
+
+- The server deletes the recordings when the lock ends. For that, its login needs `s3:GetBucketVersioning`,
+  `s3:ListBucketVersions` and `s3:DeleteObjectVersion`. Without them, add a lifecycle rule to the bucket that expires the objects and their old versions.
+- A longer retention does not change the locks of older recordings. A shorter one cannot.
+
+## Simulated camera
+
+Without a real camera, add this to `camsquirrel.local.yml`. It records about 12 GB per day.
+
+```yaml
+camsquirrel:
+  simulated-camera: true
+```
+
+Then start its container with `docker compose --profile simulated up -d`.
+
+## Settings
+
+| Property | Default |
+|---|---|
+| `camsquirrel.recording.segment-duration` | `10s` |
+| `camsquirrel.recording.full-retention` | `1h`, until it is changed on the page Settings |
+| `camsquirrel.recording.local-retention` | `7d`, until it is changed on the page Settings |
+| `camsquirrel.recording.remote-retention` | `30d`, until it is changed on the page Settings |
+| `camsquirrel.s3.*` | see `application-dev.yml`; used until the remote storage is saved on the page Settings |
+| `camsquirrel.recognition.model` | the YOLOX model; without it, nothing is recognized |
+| `camsquirrel.recognition.min-score` | `0.4`; a higher value finds less, with fewer mistakes |
+
+## Known limits
+
+- G.711 sound arrives as PCM, which browsers refuse. FFmpeg converts it to FLAC when a file is complete, before the upload. Older files with PCM are converted during playback. The app asks for AAC (`playlist.m3u8?aac=true`): after a jump, the FLAC decoder of Android reports errors for all the sound that follows.
+- Without "Record sound", the sound is removed from each file when it is complete, before the upload. Until then (10 s), it is on the local disk.
+- There is no limit on the disk space that a long S3 outage can use.
+- The recognition also finds what does not move, such as a parked car.
+- The recognition does not work on a Mac with an Intel processor.
+- Only tested on Windows.

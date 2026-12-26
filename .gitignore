@@ -1,0 +1,23 @@
+# Claude Code
+/.claude/
+
+# Secrets and runtime data
+camsquirrel.local.yml
+/data/
+# Build
+.gradle/
+build/
+node_modules/
+dist/
+.idea/
+*.log
+*.tsbuildinfo
+
+# Mobile: Expo generates the native projects
+.expo/
+/mobile/android/
+/mobile/ios/
+*.keystore
+*.jks
+# Written by the installer of Android Studio
+/inst_user_settings.tmp

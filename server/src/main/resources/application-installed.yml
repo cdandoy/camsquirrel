@@ -1,0 +1,15 @@
+# The installed application. The launcher sets camsquirrel.app-dir, the folder of the files that come with it.
+micronaut:
+  server:
+    # The phones in the network connect directly.
+    host: 0.0.0.0
+    port: 5480
+
+camsquirrel:
+  page: ${camsquirrel.app-dir}/page
+  media:
+    binary: ${camsquirrel.app-dir}/mediamtx.exe
+  motion:
+    ffmpeg: ${camsquirrel.app-dir}/ffmpeg.exe
+  recognition:
+    model: ${camsquirrel.app-dir}/yolox_s.onnx
