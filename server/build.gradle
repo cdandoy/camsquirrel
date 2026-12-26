@@ -72,6 +72,13 @@ def arch = System.getProperty("os.arch") in ["aarch64", "arm64"] ? "arm64" : "am
 def mediamtxDir = layout.buildDirectory.dir("mediamtx/$mediamtxVersion")
 def mediamtxBinary = mediamtxDir.get().file(os == "windows" ? "mediamtx.exe" : "mediamtx").asFile
 
+// Reads the file in parts: FFmpeg as a whole does not fit in the memory of Gradle on a small computer.
+def sha256Of = { File file ->
+    def digest = MessageDigest.getInstance("SHA-256")
+    file.eachByte(65536) { buffer, length -> digest.update(buffer, 0, length) }
+    digest.digest().encodeHex().toString()
+}
+
 tasks.register("downloadMediamtx") {
     description = "Downloads MediaMTX for this computer and verifies its checksum."
     def build = mediamtxBuilds["${os}_${arch}".toString()]
@@ -84,7 +91,7 @@ tasks.register("downloadMediamtx") {
         dir.mkdirs()
         def url = "https://github.com/bluenviron/mediamtx/releases/download/v$mediamtxVersion/mediamtx_v${mediamtxVersion}_${os}_${arch}.$ext"
         new URI(url).toURL().withInputStream { input -> archive.withOutputStream { it << input } }
-        def actual = MessageDigest.getInstance("SHA-256").digest(archive.bytes).encodeHex().toString()
+        def actual = sha256Of(archive)
         if (actual != sha256) {
             archive.delete()
             throw new GradleException("Checksum mismatch for $url: $actual")
@@ -113,7 +120,7 @@ tasks.register("downloadYolox") {
         yoloxFiles.each { name, source ->
             def target = new File(dir, name)
             new URI(source[0]).toURL().withInputStream { input -> target.withOutputStream { it << input } }
-            def actual = MessageDigest.getInstance("SHA-256").digest(target.bytes).encodeHex().toString()
+            def actual = sha256Of(target)
             if (actual != source[1]) {
                 target.delete()
                 throw new GradleException("Checksum mismatch for ${source[0]}: $actual")
@@ -135,7 +142,7 @@ tasks.register("downloadFfmpeg") {
         ffmpegDir.mkdirs()
         def archive = new File(ffmpegDir, "ffmpeg.zip")
         new URI(ffmpegSource[0]).toURL().withInputStream { input -> archive.withOutputStream { it << input } }
-        def actual = MessageDigest.getInstance("SHA-256").digest(archive.bytes).encodeHex().toString()
+        def actual = sha256Of(archive)
         if (actual != ffmpegSource[1]) {
             archive.delete()
             throw new GradleException("Checksum mismatch for ${ffmpegSource[0]}: $actual")
@@ -197,7 +204,7 @@ tasks.register("downloadInstallerTools") {
         installerDownloads.each { name, source ->
             def target = new File(dir, name)
             new URI(source[0]).toURL().withInputStream { input -> target.withOutputStream { it << input } }
-            def actual = MessageDigest.getInstance("SHA-256").digest(target.bytes).encodeHex().toString()
+            def actual = sha256Of(target)
             if (actual != source[1]) {
                 target.delete()
                 throw new GradleException("Checksum mismatch for ${source[0]}: $actual")
