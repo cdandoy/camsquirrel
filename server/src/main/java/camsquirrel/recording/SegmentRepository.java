@@ -15,6 +15,8 @@ import java.util.TreeMap;
 @Singleton
 public class SegmentRepository {
     private static final long QUARTER_MS = 900_000;
+    /** The + keeps SQLite away from the index of the state, which it would read from its start for each segment. */
+    private static final String PLAYABLE = "EXISTS (SELECT 1 FROM segment_copy c WHERE c.segment_id = s.id AND +c.state = 'STORED')";
     private static final String SELECT = """
             SELECT s.*,
                    EXISTS (SELECT 1 FROM segment_copy c WHERE c.segment_id = s.id AND c.store = 'LOCAL' AND c.state = 'STORED') AS is_local,
@@ -100,9 +102,7 @@ public class SegmentRepository {
     public List<Segment> between(String cameraId, long from, long to) {
         return query("""
                 WHERE s.camera_id = ? AND s.started_at < ? AND s.started_at + s.duration_ms > ?
-                  AND EXISTS (SELECT 1 FROM segment_copy c WHERE c.segment_id = s.id AND c.state = 'STORED')
-                ORDER BY s.started_at
-                """, cameraId, to, from);
+                  AND\s""" + PLAYABLE + " ORDER BY s.started_at", cameraId, to, from);
     }
 
     /** The newest first: after an outage, the present matters more than the past. */
