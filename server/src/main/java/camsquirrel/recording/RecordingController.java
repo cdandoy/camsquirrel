@@ -65,6 +65,14 @@ class RecordingController {
                 .map(s -> new SegmentView(s.id(), s.startedAt(), s.durationMs(), s.size(), s.local(), s.remote())).toList();
     }
 
+    /** For a time bar: where there is something to play. {@code from} and {@code to} are epoch milliseconds. */
+    @Get("/api/cameras/{cameraId}/recorded")
+    @Access(Access.Level.USER)
+    SegmentRepository.Recorded recorded(HttpRequest<?> request, String cameraId, @QueryValue long from, @QueryValue long to) {
+        User.of(request).requireCamera(cameraId);
+        return repository.recorded(cameraId, from, to);
+    }
+
     /**
      * If {@code to} is in the future, the playlist grows with the recording. {@code from} must then be recent: a segment
      * must not disappear from an open playlist, and those without motion are deleted after one hour or more.

@@ -335,6 +335,29 @@ class RecordingServiceTest {
     }
 
     @Test
+    void tellsWhereThereIsSomethingToPlay() {
+        Database db = new Database(dataSource);
+        long[][] segments = {{1000, 10_000}, {11_500, 10_000}, {40_000, 10_000}, {50_000, 10_000}, {90_000, 10_000}};
+        for (int i = 0; i < segments.length; i++) {
+            db.update("INSERT INTO segment (id, camera_id, rel_path, started_at, duration_ms, init_size, size, pcm_track) VALUES (?, 'door', ?, ?, ?, 1, 2, 0)",
+                    i + 1, "p" + i, segments[i][0], segments[i][1]);
+            db.update("INSERT INTO segment_copy (segment_id, store, state) VALUES (?, 'LOCAL', 'STORED')", i + 1);
+        }
+        var first = new SegmentRepository.Period(1000, 21_500);
+        var second = new SegmentRepository.Period(40_000, 60_000);
+        assertEquals(new SegmentRepository.Recorded(null, 90_000L, List.of(first, second)), repository.recorded("door", 0, 80_000));
+        // A segment that began before the period, and one that ends after it.
+        assertEquals(new SegmentRepository.Recorded(20_000L, 50_000L, List.of(new SegmentRepository.Period(11_500, 21_500), new SegmentRepository.Period(40_000, 50_000))),
+                repository.recorded("door", 20_000, 45_000));
+        assertEquals(new SegmentRepository.Recorded(21_500L, 40_000L, List.of()), repository.recorded("door", 25_000, 30_000));
+        assertEquals(new SegmentRepository.Recorded(100_000L, null, List.of()), repository.recorded("door", 200_000, 300_000));
+        assertEquals(new SegmentRepository.Recorded(null, null, List.of()), repository.recorded("hall", 0, 300_000));
+        // Its last copy is not there yet, or no longer.
+        db.update("UPDATE segment_copy SET state = 'PENDING' WHERE segment_id = 5");
+        assertNull(repository.recorded("door", 0, 80_000).next());
+    }
+
+    @Test
     void theDaysAreThoseOfTheTimeZone() throws IOException {
         service.register(file);
         ZoneId west = ZoneId.of("America/Chicago"), east = ZoneId.of("Asia/Kathmandu");

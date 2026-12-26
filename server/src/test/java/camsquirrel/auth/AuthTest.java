@@ -126,7 +126,7 @@ class AuthTest {
         assertEquals(new TreeSet<>(Set.of("GET /api/auth/state", "POST /api/auth/code", "POST /api/auth/setup", "POST /api/auth/login",
                 "POST /api/auth/reset", "POST /api/auth/logout", "POST /api/auth/join/scan", "POST /api/auth/join/complete",
                 "POST /api/auth/join/state", "POST /internal/segments")), open);
-        assertEquals(new TreeSet<>(Set.of("GET /api/cameras", "GET /api/cameras/{cameraId}/segments", "GET /api/cameras/{cameraId}/playlist.m3u8", "GET /api/cameras/{cameraId}/video.mp4",
+        assertEquals(new TreeSet<>(Set.of("GET /api/cameras", "GET /api/cameras/{cameraId}/segments", "GET /api/cameras/{cameraId}/recorded", "GET /api/cameras/{cameraId}/playlist.m3u8", "GET /api/cameras/{cameraId}/video.mp4",
                 "GET /api/segments/{id}/init.mp4", "GET /api/segments/{id}/media.m4s", "GET /api/events", "GET /api/photos/{id}.jpg",
                 "POST /api/live/{cameraId}/whep", "DELETE /api/live/{cameraId}/whep/{session}", "PUT /api/auth/password", "GET /api/settings/live",
                 "POST /api/auth/logout-others", "POST /api/auth/unlock", "POST /api/devices/codes", "GET /api/devices/codes/{id}", "DELETE /api/devices/codes/{id}")), forViewers);

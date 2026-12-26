@@ -16,7 +16,7 @@ const clockTime = (t: number) => new Date(t).toLocaleTimeString();
 export function PlaybackBar({ clock, latest, fullScreen, back, onBack }: { clock: PlaybackClock; latest: () => number; fullScreen: boolean; back: string; onBack: () => void }) {
   const [time, setTime] = useState(() => clock.time());
   const [from, setFrom] = useState(() => clock.time() - BEFORE_MS);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(clock.paused);
   const [events, setEvents] = useState<MotionEvent[]>([]);
   const to = from + SPAN_MS;
 
@@ -24,6 +24,9 @@ export function PlaybackBar({ clock, latest, fullScreen, back, onBack }: { clock
     const timer = setInterval(() => setTime(clock.time()), 100);
     return () => clearInterval(timer);
   }, [clock]);
+
+  // One camera alone paused the clock for its live picture, and starts it again when it closes.
+  useEffect(() => setPaused(clock.paused), [clock]);
 
   // The playback, or a jump, left the bar.
   const outside = time < from || time > to;

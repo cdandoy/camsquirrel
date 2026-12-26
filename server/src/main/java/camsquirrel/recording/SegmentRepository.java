@@ -3,9 +3,11 @@ package camsquirrel.recording;
 import camsquirrel.Database;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +17,8 @@ import java.util.TreeMap;
 @Singleton
 public class SegmentRepository {
     private static final long QUARTER_MS = 900_000;
+    /** Two segments that follow each other can have a small hole between them. As in RecordedVideo.tsx. */
+    private static final long HOLE_MS = 1500;
     /** The + keeps SQLite away from the index of the state, which it would read from its start for each segment. */
     private static final String PLAYABLE = "EXISTS (SELECT 1 FROM segment_copy c WHERE c.segment_id = s.id AND +c.state = 'STORED')";
     private static final String SELECT = """
@@ -222,6 +226,38 @@ public class SegmentRepository {
                        sum(s.size) FILTER (WHERE c.store = 'REMOTE' AND c.state = 'PENDING')
                 FROM segment s JOIN segment_copy c ON c.segment_id = s.id
                 """).getFirst();
+    }
+
+    /** Epoch milliseconds. */
+    @Serdeable
+    public record Period(long from, long to) {
+    }
+
+    /**
+     * When a camera has playable recordings, oldest first, without the small holes between two segments.
+     *
+     * @param previous the end of the last recording before this time, at most its start. Null: there is none
+     * @param next     the start of the first recording after this time. Null: there is none
+     */
+    @Serdeable
+    public record Recorded(@Nullable Long previous, @Nullable Long next, List<Period> periods) {
+    }
+
+    /** Reads only the times: a day has more than 8000 segments. */
+    public Recorded recorded(String cameraId, long from, long to) {
+        String playable = " AND " + PLAYABLE + " ORDER BY s.started_at ";
+        Database.Row<Period> row = rs -> new Period(rs.getLong(1), rs.getLong(1) + rs.getLong(2));
+        String select = "SELECT s.started_at, s.duration_ms FROM segment s WHERE s.camera_id = ? AND s.started_at ";
+        Period before = database.query(row, select + "< ?" + playable + "DESC LIMIT 1", cameraId, from).stream().findFirst().orElse(null);
+        Period after = database.query(row, select + ">= ?" + playable + "LIMIT 1", cameraId, to).stream().findFirst().orElse(null);
+        List<Period> periods = new ArrayList<>();
+        if (before != null && before.to > from) periods.add(before);
+        for (Period p : database.query(row, select + ">= ? AND s.started_at < ?" + playable, cameraId, from, to)) {
+            Period last = periods.isEmpty() ? null : periods.getLast();
+            if (last != null && p.from - last.to <= HOLE_MS) periods.set(periods.size() - 1, new Period(last.from, Math.max(last.to, p.to)));
+            else periods.add(p);
+        }
+        return new Recorded(before == null ? null : Math.min(before.to, from), after == null ? null : after.from, periods);
     }
 
     /** {@code day}: 2026-12-24, in the time zone of the browser. {@code recordings}: in the remote store, with the photos. */

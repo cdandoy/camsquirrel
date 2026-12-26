@@ -360,5 +360,16 @@ export const setUploadRules = ({ video, photos, photoSeconds, onlyPeople }: Uplo
 export const getEvents = (from: number, to: number, camera?: string) =>
   call<MotionEvent[]>('GET', `/api/events?from=${from}&to=${to}${camera ? `&camera=${camera}` : ''}`);
 export const photoUrl = (photo: Photo) => `/api/photos/${photo.id}.jpg`;
+/** Where a time bar of a camera has something to play. Epoch milliseconds. */
+export interface Recorded {
+  /** The end of the last recording before the period, at most its start. null: there is none. */
+  previous?: number | null;
+  /** The start of the first recording after the period. */
+  next?: number | null;
+  periods: { from: number; to: number }[];
+}
+
+export const getRecorded = (camera: string, from: number, to: number) =>
+  call<Recorded>('GET', `/api/cameras/${camera}/recorded?from=${from}&to=${to}`);
 export const playlistUrl = (camera: string, from: number, to: number) =>
   `/api/cameras/${camera}/playlist.m3u8?from=${from}&to=${to}`;

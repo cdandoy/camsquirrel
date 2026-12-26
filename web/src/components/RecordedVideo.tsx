@@ -2,6 +2,7 @@ import Hls, { ErrorDetails, type Fragment } from 'hls.js';
 import { useEffect, useRef, useState } from 'react';
 import { playlistUrl } from '../api';
 import type { PlaybackClock } from '../playbackClock';
+import { HOLE_MS } from '../recorded';
 
 const MINUTE = 60_000;
 /** The server can delete recordings that are one hour old. A playlist that grows must not contain them: see `period`. */
@@ -11,8 +12,6 @@ const TICK_MS = 200;
 const RETRY_MS = 5000;
 /** The player failed: start it again. */
 const RESTART_MS = 500;
-/** Two segments that follow each other can have a small hole between them. */
-const HOLE_MS = 1500;
 /** A larger difference to the clock is corrected with a jump. While the clock stands still, the picture is more exact. */
 const MAX_DRIFT_S = 0.5;
 const MAX_DRIFT_PAUSED_S = 0.05;

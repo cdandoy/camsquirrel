@@ -1,8 +1,9 @@
 import { Expand, Maximize, Volume2, VolumeX, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { getLiveSettings, type Camera, type Corner } from '../api';
 import { useAuth } from '../auth';
+import { CameraBar } from '../components/CameraBar';
 import { CameraStateBadge } from '../components/CameraStateBadge';
 import { LiveVideo } from '../components/LiveVideo';
 import { NoPicture } from '../components/NoPicture';
@@ -55,8 +56,8 @@ function Choice({ label, options, value, onChange }: { label: string; options: r
 /** The position of the last visit, until the server answers. */
 let lastPosition: Corner | undefined;
 
-/** `position`: of the name. `bare`: on the full screen, only the name over the picture. */
-function Tile({ camera, clock, sound, position, bare, onSound, onExpand }: { camera: Camera; clock?: PlaybackClock; sound: boolean; position?: Corner; bare: boolean; onSound: (on: boolean) => void; onExpand: () => void }) {
+/** `position`: of the name. `bare`: on the full screen, only the name over the picture. `alone`: only the picture, see CameraBar. */
+function Tile({ camera, clock, sound, position, bare, alone, onSound, onExpand }: { camera: Camera; clock?: PlaybackClock; sound: boolean; position?: Corner; bare: boolean; alone: boolean; onSound: (on: boolean) => void; onExpand: () => void }) {
   const { stream } = camera;
   const details = !clock && localStorage.getItem(DETAILS_KEY) === 'true' ? stream : undefined;
   const top = !position?.startsWith('BOTTOM'), right = !!position?.endsWith('RIGHT');
@@ -70,16 +71,17 @@ function Tile({ camera, clock, sound, position, bare, onSound, onExpand }: { cam
     </span>
   );
   return (
-    <div className="relative aspect-video min-w-0 grow bg-black">
+    // The keyboard has the button "Full screen".
+    <div className={`relative aspect-video min-w-0 grow bg-black ${alone || bare ? '' : 'cursor-pointer'}`} onClick={alone ? undefined : onExpand}>
       {clock ? <RecordedVideo camera={camera.id} clock={clock} sound={sound} /> : camera.state === 'ONLINE' ? <LiveVideo camera={camera.id} sound={sound} /> : <NoPicture camera={camera} />}
-      {(!bare || top) && (
+      {!alone && (!bare || top) && (
         <header className={`${row} top-0 items-center bg-linear-to-b pb-6 ${!top || right ? 'justify-end' : bare ? '' : 'justify-between'}`}>
           {top && !right && name}
           {badges}
           {top && right && name}
         </header>
       )}
-      {(!top || (!bare && (stream || clock))) && (
+      {!alone && (!top || (!bare && (stream || clock))) && (
         <footer className={`${row} bottom-0 items-center ${top ? '' : 'bg-linear-to-t pt-6'} ${right || top ? 'justify-end' : ''}`}>
           {!top && !right && name}
           {bare ? badges : (stream || clock) && <span className={`flex items-center gap-2 text-xs tabular-nums ${right ? '' : 'ml-auto'}`}>
@@ -87,12 +89,11 @@ function Tile({ camera, clock, sound, position, bare, onSound, onExpand }: { cam
           {details && <span className="hidden rounded bg-black/60 px-2 py-1 md:inline">{details.videoCodec} {details.width}×{details.height}</span>}
           {(clock || stream?.audioCodec) && (
             <button type="button" aria-pressed={sound} aria-label={`Sound of ${camera.name}`} title={sound ? 'Turn the sound off' : 'Turn the sound on'}
-              onClick={() => onSound(!sound)} className={`pointer-events-auto rounded bg-black/60 p-1.5 hover:text-accent ${sound ? 'text-accent' : ''}`}>
+              onClick={(e) => { e.stopPropagation(); onSound(!sound); }} className={`pointer-events-auto rounded bg-black/60 p-1.5 hover:text-accent ${sound ? 'text-accent' : ''}`}>
               {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
             </button>
           )}
           <button type="button" aria-label={`Show ${camera.name} on the full screen`} title="Full screen"
-            onClick={onExpand}
             className="pointer-events-auto rounded bg-black/60 p-1.5 hover:text-accent"><Expand className="size-4" /></button>
           </span>}
           {!top && right && name}
@@ -112,6 +113,10 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
   const full = useFullScreen<HTMLDivElement>();
   /** The only camera on the full screen. undefined: all. */
   const [only, setOnly] = useState<string>();
+  /** The full screen showed all cameras before, and shows them again after the only one. */
+  const fromAll = useRef(false);
+  /** Of the only camera: its own playback, or live during the playback of all cameras. undefined: as all cameras. */
+  const [own, setOwn] = useState<PlaybackClock | 'live'>();
   const [namePosition, setNamePosition] = useState(lastPosition);
   useEffect(() => {
     getLiveSettings().then((s) => setNamePosition(lastPosition = s.namePosition), () => setNamePosition((p) => p ?? 'TOP_LEFT'));
@@ -133,7 +138,37 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
     params.delete('at');
     navigate({ pathname: '/motion', search: params.toString() }, { replace: true });
   }
-  const enterFull = (camera?: string) => { setOnly(camera); full.enter(); };
+  const enterFull = (camera?: string) => {
+    fromAll.current = full.on;
+    setOnly(camera);
+    if (!full.on) full.enter();
+  };
+  const single = full.on ? cameras?.find((c) => c.id === only) : undefined;
+  const singleId = single?.id;
+  /** For the cameras that are visible now. */
+  const shownClock = !single || !own ? clock : own === 'live' ? undefined : own;
+  const closeSingle = () => { if (fromAll.current) setOnly(undefined); else full.exit(); };
+  const endSingle = useEffectEvent(() => {
+    if (own === 'live') clock?.setPaused(false);
+    setOwn(undefined);
+  });
+  useEffect(() => (singleId ? () => endSingle() : undefined), [singleId]);
+  const waitForShown = useEffectEvent(() => clock?.waitFor(singleId ? [singleId] : cameras!.map((c) => c.id)));
+  // The other cameras load no recordings meanwhile.
+  useEffect(() => waitForShown(), [clock, singleId]);
+  function playSingle(time: number) {
+    if (own instanceof PlaybackClock) own.moveTo(time);
+    else if (!clock) setOwn(new PlaybackClock(time, [singleId!]));
+    else {
+      if (own === 'live') clock.setPaused(false);
+      clock.moveTo(time);
+      setOwn(undefined);
+    }
+  }
+  function liveSingle() {
+    clock?.setPaused(true);
+    setOwn(clock ? 'live' : undefined);
+  }
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key.toLowerCase() !== 'f' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return; // Ctrl+F is the search of the browser.
     if (full.on) full.exit();
@@ -147,11 +182,11 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
   if (fromMotion && !at) return <Navigate to="/motion" replace />;
   if (!cameras) return null;
   // A camera that is off can have recordings.
-  const shown = clock ? cameras : cameras.filter((c) => c.enabled);
+  const shown = single ? [single] : clock ? cameras : cameras.filter((c) => c.enabled);
 
-  /** Without buttons. One camera alone keeps its buttons. */
-  const bare = full.on && !only;
-  const size = full.on ? tileSize(only ? 1 : shown.length, layout === 'auto' ? undefined : Number(layout), full.size) : undefined;
+  /** Without buttons. One camera alone has a time bar. */
+  const bare = full.on && !single;
+  const size = full.on ? tileSize(shown.length, layout === 'auto' ? undefined : Number(layout), full.size) : undefined;
 
   return (
     <>
@@ -162,16 +197,18 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
         {shown.length > 0 && <button type="button" className="btn" title="Only the cameras, on the full screen (F)" onClick={() => enterFull()}><Maximize className="size-4" />Full screen</button>}
       </div>
       <div ref={full.element} data-full={full.on || undefined}
-        className={`group/live ${full.on ? `fixed inset-0 z-50 flex flex-col bg-black ${bare && !clock && full.native ? 'cursor-none' : ''}` : ''}`}>
-        {clock && <PlaybackBar key={clock.id} clock={clock} latest={latestPlayable} fullScreen={full.on} back={fromMotion ? 'Back to Motion' : 'Back to live'} onBack={leavePlayback} />}
+        className={`group/live ${full.on ? `fixed inset-0 z-50 flex flex-col bg-black ${bare && !clock && full.native ? 'cursor-none' : ''} has-data-[shown=false]:cursor-none` : ''}`}>
+        {clock && !single && <PlaybackBar key={clock.id} clock={clock} latest={latestPlayable} fullScreen={full.on} back={fromMotion ? 'Back to Motion' : 'Back to live'} onBack={leavePlayback} />}
         {shown.length === 0
           ? <div className="panel p-10 text-center text-muted">No camera is on. {admin && <Link to="/cameras" className="text-accent hover:underline">Add a camera</Link>}</div>
           : <div ref={full.area} className={full.on ? 'flex min-h-0 flex-1 flex-wrap content-center justify-center overflow-hidden' : `grid gap-4 ${columns[layout]}`}>{shown.map((c) => (
-            <article key={c.id} style={size} className={full.on ? (only && only !== c.id ? 'hidden' : 'flex') : 'flex self-start overflow-hidden rounded-xl border border-line'}>
-              <Tile camera={c} clock={clock} sound={sound === c.id} position={namePosition} bare={bare} onSound={(on) => setSound(on ? c.id : undefined)}
-                onExpand={() => (full.on ? full.exit() : enterFull(c.id))} />
+            <article key={c.id} style={size} className={full.on ? 'flex' : 'flex self-start overflow-hidden rounded-xl border border-line'}>
+              <Tile camera={c} clock={shownClock} sound={sound === c.id} position={namePosition} bare={bare} alone={!!single} onSound={(on) => setSound(on ? c.id : undefined)}
+                onExpand={() => enterFull(c.id)} />
             </article>
           ))}</div>}
+        {single && <CameraBar key={single.id} camera={single} clock={shownClock} latest={latestPlayable} sound={sound === single.id}
+          onSound={(on) => setSound(on ? single.id : undefined)} onPlay={playSingle} onLive={liveSingle} onClose={closeSingle} />}
         {bare && !full.native && <button type="button" aria-label="End the full screen" onClick={full.exit} className="absolute top-3 right-3 rounded bg-black/60 p-2"><X className="size-5" /></button>}
       </div>
     </>

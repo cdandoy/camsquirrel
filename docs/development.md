@@ -25,6 +25,9 @@ How CamSquirrel works, how to build it and how to configure it. For an overview,
   uploads them, applies the retention and serves the playback as HLS.
 - `mobile/`: the app for phones, see below.
 - `web/`: React + Vite + Tailwind. Live view over WebRTC, playback with hls.js.
+  A click on a camera shows only this one, on the full screen, with a time bar to go back: `components/CameraBar.tsx`. The bar
+  asks `/api/cameras/{id}/recorded` where there is something to play, and the playback skips the holes. The playback of a motion
+  shows all cameras at `/motion/play`, and its address also has the motion and the photo to return to.
 - MediaMTX pulls the RTSP streams, writes fMP4 segments of about 10 s and serves the live view. It calls
   the server when a segment is complete.
 - A local file is never deleted before its upload has succeeded.

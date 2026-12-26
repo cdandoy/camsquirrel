@@ -11,8 +11,9 @@ export class PlaybackClock {
   /** The performance time at which `base` was true. null: the clock stands still. */
   private since: number | null = null;
   private waiting: Set<string>;
-  private readonly deadline = performance.now() + MAX_WAIT_MS;
-  private paused = false;
+  private deadline = performance.now() + MAX_WAIT_MS;
+  /** By the user. */
+  paused = false;
 
   constructor(start: number, cameras: string[]) {
     this.base = start;
@@ -32,6 +33,13 @@ export class PlaybackClock {
   /** The camera can show its picture, or has none. */
   ready(camera: string) {
     this.waiting.delete(camera);
+  }
+
+  /** Other cameras are shown now: the time stands still until they have a picture. */
+  waitFor(cameras: string[]) {
+    this.moveTo(this.time());
+    this.waiting = new Set(cameras);
+    this.deadline = performance.now() + MAX_WAIT_MS;
   }
 
   setPaused(paused: boolean) {
