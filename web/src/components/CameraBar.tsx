@@ -17,6 +17,14 @@ const HIDE_MS = 3000;
 const AROUND_MS = 30 * 60_000;
 const NEAR_REFRESH_MS = 5000;
 
+/** A click this close to the start of a motion means the start: before it, and after it. A finger is less exact. */
+const SNAP_PX = { mouse: 8, touch: 16 };
+const SNAP_AFTER_PX = 3;
+/** As in style.css. */
+const HANDLE_PX = 16;
+/** A press that moves further is a drag, which goes to the exact time. */
+const DRAG_PX = 3;
+
 const clockTime = (t: number) => new Date(t).toLocaleTimeString();
 /** With the date, if it is not today. */
 const dayTime = (t: number) => new Date(t).toDateString() === new Date().toDateString() ? clockTime(t)
@@ -69,7 +77,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
   const [known, setKnown] = useState<Known>();
   const [events, setEvents] = useState<MotionEvent[]>([]);
   /** The time under the pointer, and of the handle during a drag. */
-  const [pointed, setPointed] = useState<number>();
+  const [pointed, setPointed] = useState<{ time: number; motion: boolean }>();
   const [drag, setDrag] = useState<number>();
   const active = useActive();
   const shown = active || (!!clock && paused) || drag !== undefined;
@@ -203,6 +211,8 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
 
   /** The picture follows the handle. The clock stands still during the drag, and the playback goes on at its end. */
   const dragged = useRef<number>(undefined);
+  /** The start of the motion that the user pressed on, until the press becomes a drag. */
+  const pressed = useRef<number>(undefined);
   const held = useRef<PlaybackClock>(undefined);
   const dragging = drag !== undefined;
   useEffect(() => {
@@ -215,8 +225,13 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
   const startDrag = (e: ReactPointerEvent<HTMLInputElement>) => {
     if (e.button) return;
     dragged.current = undefined;
+    const under = timeAt(e);
+    pressed.current = under.motion ? under.time : undefined;
+    const x = e.clientX;
+    const moved = (m: PointerEvent) => { if (Math.abs(m.clientX - x) > DRAG_PX) pressed.current = undefined; };
     setDrag(time ?? to);
     const end = () => {
+      window.removeEventListener('pointermove', moved, true);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', end);
       endDrag.current = undefined;
@@ -227,13 +242,17 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     };
     const up = () => {
       end();
-      if (dragged.current !== undefined) release(dragged.current);
+      // Without a change, the press was on the handle.
+      const t = pressed.current ?? dragged.current;
+      if (t !== undefined) release(t);
     };
     endDrag.current = end;
+    window.addEventListener('pointermove', moved, true); // Before the slider changes.
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', end);
   };
-  const dragTo = (t: number) => {
+  const dragTo = (value: number) => {
+    const t = pressed.current ?? value;
     dragged.current = t;
     setDrag(t);
     back.current = false;
@@ -241,15 +260,23 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     if (clock || t < latest()) onPlay(Math.min(t, latest()));
   };
   const release = useEffectEvent((t: number) => play(t));
-  const point = (e: ReactPointerEvent<HTMLElement>) => {
+  /** The time under the pointer, or the start of a motion next to it. */
+  const timeAt = (e: ReactPointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setPointed(from + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * span);
+    // The slider is wider than the bar: its handle is centered on the ends.
+    const inset = e.currentTarget instanceof HTMLInputElement ? HANDLE_PX / 2 : 0;
+    const width = r.width - 2 * inset, pixel = span / width;
+    const t = from + Math.min(1, Math.max(0, (e.clientX - r.left - inset) / width)) * span;
+    const before = SNAP_PX[e.pointerType === 'touch' ? 'touch' : 'mouse'] * pixel;
+    const starts = events.map((v) => v.startedAt).filter((v) => v >= from && v - t <= before && t - v <= SNAP_AFTER_PX * pixel);
+    return starts.length ? { time: starts.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a)), motion: true } : { time: t, motion: false };
   };
+  const point = (e: ReactPointerEvent<HTMLElement>) => setPointed(timeAt(e));
 
   const percent = (t: number) => Math.min(100, Math.max(0, ((t - from) / span) * 100));
   const part = (s: number, e: number) => ({ left: `${percent(s)}%`, width: `${percent(e) - percent(s)}%` });
   const value = drag ?? time ?? to;
-  const label = drag ?? pointed;
+  const label = drag ?? pointed?.time;
   const button = 'btn bg-black/50 disabled:opacity-40';
   return (
     <div data-shown={shown} className={`absolute inset-0 z-10 flex flex-col justify-between text-sm transition-opacity duration-200 motion-reduce:transition-none ${shown ? '' : 'pointer-events-none opacity-0'}`}>
@@ -287,7 +314,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
           <div className="relative h-8 touch-none" onPointerMove={point} onPointerLeave={() => setPointed(undefined)}>
             {label !== undefined && (
               <span className="pointer-events-none absolute bottom-full mb-1 -translate-x-1/2 rounded bg-black px-2 py-1 text-xs whitespace-nowrap tabular-nums"
-                style={{ left: `clamp(4rem, ${percent(label)}%, 100% - 4rem)` }}>{dayTime(label)}</span>
+                style={{ left: `clamp(4rem, ${percent(label)}%, 100% - 4rem)` }}>{pointed?.motion && (drag === undefined || drag === pointed.time) ? 'Motion ' : ''}{dayTime(label)}</span>
             )}
             {/* Striped: there is no recording. */}
             <div className="absolute inset-x-0 top-2.5 h-3 overflow-hidden rounded bg-slate-800 bg-[repeating-linear-gradient(135deg,transparent_0_4px,rgb(255_255_255/0.08)_4px_8px)]">
