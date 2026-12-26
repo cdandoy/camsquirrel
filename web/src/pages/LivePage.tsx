@@ -1,6 +1,6 @@
 import { Expand, Maximize, Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { getLiveSettings, type Camera, type Corner } from '../api';
 import { useAuth } from '../auth';
 import { CameraStateBadge } from '../components/CameraStateBadge';
@@ -102,7 +102,8 @@ function Tile({ camera, clock, sound, position, bare, onSound, onExpand }: { cam
   );
 }
 
-export function LivePage() {
+/** `fromMotion`: the playback of a motion, which belongs to the page Motion. Its address tells the way back. */
+export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
   const { cameras } = useStatus();
   const { admin } = useAuth().user;
   /** The only camera with sound. Not saved: a browser refuses sound before the first click. */
@@ -117,13 +118,21 @@ export function LivePage() {
   }, []);
   const [params, setParams] = useSearchParams();
   const at = Number(params.get('at')) || undefined;
-  const { key } = useLocation(); // Different for each click, also on the same event.
+  const { key, state } = useLocation(); // The key is different for each click, also on the same event.
+  const navigate = useNavigate();
   const loaded = !!cameras;
   /** Set while all cameras play their recordings: the address has the time of a motion. */
   const clock = useMemo(
     () => (at && loaded ? new PlaybackClock(Math.min(at - LEAD_MS, latestPlayable()), cameras!.map((c) => c.id)) : undefined),
     // Not `cameras`: it changes every 3 s.
     [at, key, loaded]);
+  function leavePlayback() {
+    if (!fromMotion) return setParams({});
+    // Motion is the previous page, with its position. In a new tab, there is no previous page.
+    if ((state as { back?: boolean } | null)?.back) return navigate(-1);
+    params.delete('at');
+    navigate({ pathname: '/motion', search: params.toString() }, { replace: true });
+  }
   const enterFull = (camera?: string) => { setOnly(camera); full.enter(); };
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key.toLowerCase() !== 'f' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return; // Ctrl+F is the search of the browser.
@@ -135,6 +144,7 @@ export function LivePage() {
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
   }, []);
+  if (fromMotion && !at) return <Navigate to="/motion" replace />;
   if (!cameras) return null;
   // A camera that is off can have recordings.
   const shown = clock ? cameras : cameras.filter((c) => c.enabled);
@@ -146,14 +156,14 @@ export function LivePage() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="mr-auto text-xl font-semibold">Live</h1>
+        <h1 className="mr-auto text-xl font-semibold">{fromMotion ? 'Motion' : 'Live'}</h1>
         <Choice label="Per row" options={LAYOUTS} value={layout}
           onChange={(l) => { setLayout(l as TileLayout); localStorage.setItem(STORAGE_KEY, l); }} />
         {shown.length > 0 && <button type="button" className="btn" title="Only the cameras, on the full screen (F)" onClick={() => enterFull()}><Maximize className="size-4" />Full screen</button>}
       </div>
       <div ref={full.element} data-full={full.on || undefined}
         className={`group/live ${full.on ? `fixed inset-0 z-50 flex flex-col bg-black ${bare && !clock && full.native ? 'cursor-none' : ''}` : ''}`}>
-        {clock && <PlaybackBar key={clock.id} clock={clock} latest={latestPlayable} fullScreen={full.on} onLive={() => setParams({})} />}
+        {clock && <PlaybackBar key={clock.id} clock={clock} latest={latestPlayable} fullScreen={full.on} back={fromMotion ? 'Back to Motion' : 'Back to live'} onBack={leavePlayback} />}
         {shown.length === 0
           ? <div className="panel p-10 text-center text-muted">No camera is on. {admin && <Link to="/cameras" className="text-accent hover:underline">Add a camera</Link>}</div>
           : <div ref={full.area} className={full.on ? 'flex min-h-0 flex-1 flex-wrap content-center justify-center overflow-hidden' : `grid gap-4 ${columns[layout]}`}>{shown.map((c) => (

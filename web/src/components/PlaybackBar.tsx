@@ -13,7 +13,7 @@ const BEFORE_MS = 30_000;
 const clockTime = (t: number) => new Date(t).toLocaleTimeString();
 
 /** The controls of the recordings that all cameras play together. Keys: left, right (with Shift: 1 s), space, Escape. */
-export function PlaybackBar({ clock, latest, fullScreen, onLive }: { clock: PlaybackClock; latest: () => number; fullScreen: boolean; onLive: () => void }) {
+export function PlaybackBar({ clock, latest, fullScreen, back, onBack }: { clock: PlaybackClock; latest: () => number; fullScreen: boolean; back: string; onBack: () => void }) {
   const [time, setTime] = useState(() => clock.time());
   const [from, setFrom] = useState(() => clock.time() - BEFORE_MS);
   const [paused, setPaused] = useState(false);
@@ -66,7 +66,7 @@ export function PlaybackBar({ clock, latest, fullScreen, onLive }: { clock: Play
     else if (e.key === 'ArrowRight') moveTo(clock.time() + step);
     else if (e.key === ' ') { if (!e.repeat) pause(); }
     // On the full screen, the first Escape only ends the full screen. Held down, it does not end the playback too.
-    else if (e.key === 'Escape') { if (!e.repeat && !fullScreen && !document.fullscreenElement) onLive(); return; }
+    else if (e.key === 'Escape') { if (!e.repeat && !fullScreen && !document.fullscreenElement) onBack(); return; }
     else return;
     e.preventDefault(); // Otherwise the focused slider or button also reacts.
   });
@@ -86,7 +86,7 @@ export function PlaybackBar({ clock, latest, fullScreen, onLive }: { clock: Play
           {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
         </button>
         <button type="button" className="btn" aria-label="Forward 10 seconds" title="Forward 10 s (right arrow), 1 s with Shift" onClick={() => moveTo(clock.time() + STEP_MS)}><RotateCw className="size-4" /></button>
-        <button type="button" className="btn btn-primary" title="Escape" onClick={onLive}>Back to live</button>
+        <button type="button" className="btn btn-primary" title="Escape" onClick={onBack}>{back}</button>
       </div>
       <div className="mt-2 px-2">
         <div className="relative h-6">

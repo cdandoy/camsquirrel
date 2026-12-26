@@ -30,6 +30,7 @@ const router = createBrowserRouter([
       children: [
         { index: true, element: <LivePage /> },
         { path: 'motion', element: <MotionPage /> },
+        { path: 'motion/play', element: <LivePage fromMotion /> },
         {
           element: <ForAdministrators />,
           children: [

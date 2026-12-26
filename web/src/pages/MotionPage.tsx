@@ -1,6 +1,6 @@
 import { Download, ImageOff } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { getEvents, photoUrl, videoUrl, type MotionEvent, type Photo, type Thing } from '../api';
 import { message } from '../format';
 import { useStatus } from '../status';
@@ -23,20 +23,36 @@ const PHOTO_WAIT_MS = 30_000;
 
 const PICTURE = 'relative block aspect-video bg-black hover:brightness-110';
 
-/** A large photo that opens the recording, and the other photos of the same motion. */
-function EventCard({ event, name, show }: { event: MotionEvent; name: string; show: string }) {
-  const [chosen, setChosen] = useState<number>();
+/** The motion that the user opened last. `photo`: the one that was selected. */
+interface Opened {
+  event: number;
+  photo?: number;
+}
+
+/**
+ * A large photo that opens the recording, and the other photos of the same motion.
+ * `opened`: set if this motion was opened last. `address`: of the playback. `onOpen`: goes there.
+ */
+function EventCard({ event, name, show, opened, address, onOpen }: { event: MotionEvent; name: string; show: string; opened?: Opened; address: (at: number, opened: Opened) => string; onOpen: (at: number, opened: Opened) => void }) {
+  const [chosen, setChosen] = useState(opened?.photo);
   // First the photo that shows what the user looks for, then one that shows anything.
   const find = (test: (p: Photo) => boolean | undefined) => event.photos.find(test)?.id;
   const best = find((p) => p.id === chosen) ?? find((p) => p.things?.includes(show as Thing)) ?? find((p) => !!p.things?.length);
   const selected = Math.max(0, event.photos.findIndex((p) => p.id === best));
   const photo = event.photos[selected];
   const at = photo?.takenAt ?? event.startedAt;
+  const here = { event: event.id, photo: photo?.id };
+  const open = (e: MouseEvent) => {
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // The browser opens another tab.
+    e.preventDefault();
+    onOpen(at, here);
+  };
   const picture = (children: ReactNode) => event.video || !photo
-    ? <Link to={`/?at=${at}`} title="Play the recordings of all cameras" className={PICTURE}>{children}</Link>
+    ? <Link to={address(at, here)} onClick={open} title="Play the recordings of all cameras" className={PICTURE}>{children}</Link>
     : <a href={photoUrl(photo)} target="_blank" rel="noreferrer" title="Open the photo: there is no recording of this motion" className={PICTURE}>{children}</a>;
   return (
-    <li className="panel flex min-w-0 flex-col overflow-hidden text-sm">
+    <li aria-current={opened && 'true'} data-opened={opened && ''} className={`panel relative flex min-w-0 flex-col overflow-hidden text-sm ${opened ? 'ring-2 ring-accent' : ''}`}>
+      {opened && <span className="pointer-events-none absolute top-2 left-2 z-10 rounded-md bg-accent px-2 py-0.5 text-xs font-medium text-teal-950">Last opened</span>}
       {picture(photo
         ? <img src={photoUrl(photo)} alt={`${name} at ${new Date(at).toLocaleTimeString()}`} loading="lazy" className="h-full w-full object-contain" />
         : (
@@ -76,13 +92,40 @@ export function MotionPage() {
   const day = params.get('day') ?? isoDate(new Date());
   const camera = params.get('camera') ?? '';
   const show = params.get('show') ?? '';
+  const opened: Opened | undefined = params.has('event') ? { event: Number(params.get('event')), photo: Number(params.get('photo')) || undefined } : undefined;
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const list = useRef<HTMLUListElement>(null);
   const change = (name: string, value: string) => setParams((p) => {
+    p.delete('event');
+    p.delete('photo');
     if (value) p.set(name, value);
     else p.delete(name);
     return p;
   }, { replace: true });
   const [events, setEvents] = useState<MotionEvent[]>();
   const [error, setError] = useState<string>();
+
+  /** The address of this page with the opened motion. The day is always in it: the return can be after midnight. */
+  const withOpened = (o: Opened) => {
+    const p = new URLSearchParams(params);
+    p.set('day', day);
+    p.set('event', String(o.event));
+    if (o.photo) p.set('photo', String(o.photo));
+    else p.delete('photo');
+    return p;
+  };
+  const address = (at: number, o: Opened) => {
+    const p = withOpened(o);
+    p.set('at', String(at));
+    return `/motion/play?${p}`;
+  };
+  /** First this page remembers the motion and its position, for Escape and for the Back button of the browser. */
+  const open = async (at: number, o: Opened) => {
+    const scroll = list.current?.closest('main')?.scrollTop;
+    await navigate({ search: withOpened(o).toString() }, { replace: true, state: { scroll } });
+    navigate(address(at, o), { state: { back: true } });
+  };
 
   useEffect(() => {
     const from = new Date(`${day}T00:00`);
@@ -103,6 +146,20 @@ export function MotionPage() {
 
   const shown = events?.filter((e) => cameras?.some((c) => c.id === e.cameraId)
     && (!show || (show === 'NOTHING' ? thingsOf(e).length === 0 : thingsOf(e).includes(show as Thing))));
+  // Once, when the list is there after the playback. The next refresh must not move the page.
+  const returned = useRef(!opened);
+  const ready = !!shown;
+  useEffect(() => {
+    if (!ready || returned.current) return;
+    returned.current = true;
+    const card = list.current?.querySelector<HTMLElement>('[data-opened]');
+    if (!card) return;
+    const scroll = (state as { scroll?: number } | null)?.scroll;
+    if (scroll !== undefined) card.closest('main')!.scrollTop = scroll;
+    // Newer motions can have moved it.
+    card.scrollIntoView({ block: scroll === undefined ? 'center' : 'nearest' });
+    card.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+  }, [ready]);
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -120,8 +177,9 @@ export function MotionPage() {
       </div>
       {error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}
       {shown?.length === 0 && <p className="panel p-10 text-center text-sm text-muted">{show ? 'No such motion on this day.' : 'No motion on this day.'}</p>}
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4">
-        {shown?.map((e) => <EventCard key={e.id} event={e} show={show} name={cameras!.find((c) => c.id === e.cameraId)!.name} />)}
+      <ul ref={list} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4">
+        {shown?.map((e) => <EventCard key={e.id} event={e} show={show} name={cameras!.find((c) => c.id === e.cameraId)!.name}
+          opened={e.id === opened?.event ? opened : undefined} address={address} onOpen={open} />)}
       </ul>
       {events?.length === LIMIT && <p className="mt-3 text-sm text-muted">Only the last {LIMIT} motions of the day are shown.</p>}
     </>
