@@ -2,6 +2,7 @@ package camsquirrel.auth;
 
 import camsquirrel.Database;
 import camsquirrel.media.LiveSessions;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.cookie.Cookie;
@@ -18,7 +19,6 @@ import java.util.Optional;
 /** The logins of the browsers. A session ends 90 days after its last use. */
 @Singleton
 class Sessions {
-    static final String COOKIE = "camsquirrel";
     /** After the password, an administrator can change the settings during this time. More use does not extend it. */
     static final Duration UNLOCKED = Duration.ofMinutes(60);
     private static final long IDLE_MS = Duration.ofDays(90).toMillis();
@@ -26,10 +26,13 @@ class Sessions {
 
     private final Database database;
     private final LiveSessions live;
+    private final String cookieName;
 
-    Sessions(Database database, LiveSessions live) {
+    /** Browsers do not separate cookies by port: two servers on one computer need different names. */
+    Sessions(Database database, LiveSessions live, @Value("${camsquirrel.session-cookie:camsquirrel}") String cookieName) {
         this.database = database;
         this.live = live;
+        this.cookieName = cookieName;
     }
 
     /** The database is read for each request: a changed permission applies at once. */
@@ -105,11 +108,11 @@ class Sessions {
         database.update("DELETE FROM session WHERE used_at < ?", System.currentTimeMillis() - IDLE_MS);
     }
 
-    private static @Nullable String hash(HttpRequest<?> request) {
-        return request.getCookies().findCookie(COOKIE).map(Cookie::getValue).filter(v -> !v.isEmpty()).map(Tokens::sha256).orElse(null);
+    private @Nullable String hash(HttpRequest<?> request) {
+        return request.getCookies().findCookie(cookieName).map(Cookie::getValue).filter(v -> !v.isEmpty()).map(Tokens::sha256).orElse(null);
     }
 
-    private static Cookie cookie(HttpRequest<?> request, String value) {
-        return Cookie.of(COOKIE, value).httpOnly(true).sameSite(SameSite.Lax).path("/").secure(Client.isSecure(request));
+    private Cookie cookie(HttpRequest<?> request, String value) {
+        return Cookie.of(cookieName, value).httpOnly(true).sameSite(SameSite.Lax).path("/").secure(Client.isSecure(request));
     }
 }

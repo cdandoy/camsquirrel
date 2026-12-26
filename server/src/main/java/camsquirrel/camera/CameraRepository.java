@@ -5,6 +5,7 @@ import camsquirrel.SecretBox;
 import camsquirrel.motion.Sensitivity;
 import io.micronaut.context.annotation.Value;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,19 +18,17 @@ import java.util.Optional;
 @Singleton
 public class CameraRepository {
     private static final Logger LOG = LoggerFactory.getLogger(CameraRepository.class);
-    private static final Camera SIMULATED =
-            new Camera(Camera.SIMULATED, "Simulated camera", "127.0.0.1", 8486, "/stream1", null, null, true,
-                    null, Sensitivity.MEDIUM, Camera.RecordMode.MOTION, true, true);
-
     private final Database database;
     private final SecretBox secrets;
-    private final boolean simulated;
+    private final @Nullable Camera simulated;
 
     CameraRepository(Database database, SecretBox secrets, List<CameraConfig> configured,
-                     @Value("${camsquirrel.simulated-camera:false}") boolean simulated) {
+                     @Value("${camsquirrel.simulated-camera:false}") boolean simulated,
+                     @Value("${camsquirrel.simulated-camera-port:8486}") int simulatedPort) {
         this.database = database;
         this.secrets = secrets;
-        this.simulated = simulated;
+        this.simulated = !simulated ? null : new Camera(Camera.SIMULATED, "Simulated camera", "127.0.0.1", simulatedPort, "/stream1",
+                null, null, true, null, Sensitivity.MEDIUM, Camera.RecordMode.MOTION, true, true);
         for (CameraConfig config : configured) importOnce(config.toCamera());
     }
 
@@ -43,7 +42,7 @@ public class CameraRepository {
 
     public List<Camera> all() {
         List<Camera> cameras = new ArrayList<>(database.query(this::map, "SELECT * FROM camera ORDER BY position, name COLLATE NOCASE, id"));
-        if (simulated) cameras.add(SIMULATED);
+        if (simulated != null) cameras.add(simulated);
         return cameras;
     }
 

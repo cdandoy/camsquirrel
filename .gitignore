@@ -3,6 +3,7 @@
 
 # Secrets and runtime data
 camsquirrel.local.yml
+/.env
 /data/
 # Build
 .gradle/

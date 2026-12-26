@@ -77,7 +77,7 @@ export async function request(server: string, method: string, path: string, body
   } finally {
     clearTimeout(timer);
   }
-  const session = /(?:^|,\s*)(camsquirrel=([^;,]*))/.exec(response.headers.get('set-cookie') ?? '');
+  const session = /(?:^|,\s*)(camsquirrel\w*=([^;,]*))/.exec(response.headers.get('set-cookie') ?? '');
   if (session?.[2]) await SecureStore.setItemAsync(SESSION, session[1]);
   else if (session) await SecureStore.deleteItemAsync(SESSION);
   if (!response.ok) {

@@ -1,14 +1,15 @@
 # Development services: an S3 test store and a simulated RTSP camera.
+# A file .env changes the name, the ports and the profile, see .env.example.
 name: camsquirrel
 services:
   # Web interface: http://127.0.0.1:8485/ui (access key and secret key below)
   s3:
     image: versity/versitygw:v1.12.0
-    entrypoint: ["/bin/sh", "-c", "mkdir -p /data/camsquirrel && exec versitygw --port :7070 --webui-s3-prefix /ui --webui-gateways http://127.0.0.1:8485 --webui-admin-gateways http://127.0.0.1:8485 posix /data"]
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /data/camsquirrel && exec versitygw --port :7070 --webui-s3-prefix /ui --webui-gateways http://127.0.0.1:${CAMSQUIRREL_S3_PORT:-8485} --webui-admin-gateways http://127.0.0.1:${CAMSQUIRREL_S3_PORT:-8485} posix /data"]
     environment:
       ROOT_ACCESS_KEY: camsquirrel-dev
       ROOT_SECRET_KEY: camsquirrel-dev-secret
-    ports: ["127.0.0.1:8485:7070"]
+    ports: ["127.0.0.1:${CAMSQUIRREL_S3_PORT:-8485}:7070"]
     volumes: ["s3:/data"]
   # Only with "camsquirrel.simulated-camera: true": docker compose --profile simulated up -d
   camera:
@@ -22,6 +23,6 @@ services:
         -f lavfi -i sine=frequency=440:sample_rate=8000
         -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -pix_fmt yuv420p -g 30 -b:v 1000k
         -c:a pcm_alaw -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/stream1
-    ports: ["127.0.0.1:8486:8554"]
+    ports: ["127.0.0.1:${CAMSQUIRREL_SIMULATED_CAMERA_PORT:-8486}:8554"]
 volumes:
   s3:

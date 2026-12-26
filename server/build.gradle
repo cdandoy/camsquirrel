@@ -175,6 +175,13 @@ tasks.named("run") {
     dependsOn("downloadMediamtx", "downloadYolox")
     systemProperty("camsquirrel.recognition.model", yoloxDir.get().file("yolox_s.onnx").asFile.absolutePath)
     workingDir = file("..")
+    // The ports and the data folder of this folder, see .env.example. As in Docker Compose, the real environment wins.
+    def env = file("../.env")
+    if (env.exists()) {
+        def values = new Properties()
+        env.withReader("UTF-8") { values.load(it) }
+        values.each { name, value -> if (System.getenv(name.toString()) == null) environment(name.toString(), value) }
+    }
     environment("MICRONAUT_ENVIRONMENTS", System.getenv("MICRONAUT_ENVIRONMENTS") ?: "dev")
     systemProperty("camsquirrel.media.binary", mediamtxBinary.absolutePath)
     if (os == "windows") {

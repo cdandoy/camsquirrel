@@ -44,6 +44,17 @@ Open http://127.0.0.1:5480.
 The S3 test store has a web interface at http://127.0.0.1:8485/ui. Sign in with the access key and the
 secret key of `server/src/main/resources/application-dev.yml`.
 
+### Several stacks at the same time
+
+To work on two tasks at once, give each its own Git worktree and copy `.env.example` to `.env` there. This file sets the
+ports, the data folder, the name of the containers and the cookie, so that the stacks share nothing. Without it, the ports above apply.
+
+```bash
+git worktree add -b ws1 ../camsquirrel_ws1 origin/main
+```
+
+For the second worktree, replace `ws1` by `ws2` and each port `31xx` by `32xx`.
+
 ## Mobile app
 
 `mobile/` is a React Native app (Expo) for Android and iOS. Sign in, watch the cameras live, and see the motions of a day with their

@@ -41,7 +41,7 @@ class CameraTest {
     }
 
     private CameraRepository repository(CameraConfig... configured) throws IOException {
-        return new CameraRepository(database, new SecretBox(dir.toString()), List.of(configured), false);
+        return new CameraRepository(database, new SecretBox(dir.toString()), List.of(configured), false, 8486);
     }
 
     @Test
@@ -63,8 +63,9 @@ class CameraTest {
     @Test
     void addsTheSimulatedCameraOnlyWithTheOption() throws IOException {
         assertTrue(repository().all().isEmpty());
-        Camera camera = new CameraRepository(database, new SecretBox(dir.toString()), List.of(), true).all().getFirst();
+        Camera camera = new CameraRepository(database, new SecretBox(dir.toString()), List.of(), true, 3107).all().getFirst();
         assertEquals(Camera.SIMULATED, camera.id());
+        assertEquals(3107, camera.port());
         assertTrue(camera.readOnly());
     }
 
