@@ -41,7 +41,7 @@ class CameraTest {
     }
 
     private CameraRepository repository(CameraConfig... configured) throws IOException {
-        return new CameraRepository(database, new SecretBox(dir.toString()), List.of(configured), false, 1, 8486);
+        return new CameraRepository(database, new SecretBox(dir.toString()), List.of(configured));
     }
 
     @Test
@@ -58,21 +58,6 @@ class CameraTest {
         String stored = database.query(rs -> rs.getString(1), "SELECT password FROM camera").getFirst();
         assertFalse(stored.contains("p@ss"));
         assertEquals("p@ss/1", repository().find("hall").orElseThrow().password());
-    }
-
-    @Test
-    void addsTheSimulatedCamerasOnlyWithTheOption() throws IOException {
-        assertTrue(repository().all().isEmpty());
-        List<Camera> cameras = simulated(3);
-        assertEquals(List.of("simulated", "simulated2", "simulated3"), cameras.stream().map(Camera::id).toList());
-        assertEquals(List.of("/stream1", "/stream2", "/stream3"), cameras.stream().map(Camera::path).toList());
-        assertTrue(cameras.stream().allMatch(c -> c.port() == 3107 && c.readOnly()));
-        assertEquals(cameras.subList(0, 2), simulated(2));
-        assertThrows(IllegalArgumentException.class, () -> simulated(4));
-    }
-
-    private List<Camera> simulated(int count) throws IOException {
-        return new CameraRepository(database, new SecretBox(dir.toString()), List.of(), true, count, 3107).all();
     }
 
     @Test

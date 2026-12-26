@@ -54,11 +54,11 @@ class CameraController {
      */
     @Serdeable
     record CameraView(String id, String name, String host, int port, String path, @Nullable String username,
-                      boolean hasPassword, boolean enabled, boolean readOnly, State state, @Nullable Long loginRetryAt,
+                      boolean hasPassword, boolean enabled, State state, @Nullable Long loginRetryAt,
                       MediaServer.@Nullable Stream stream, @Nullable String motionPath, Sensitivity sensitivity,
                       Camera.RecordMode recordMode, boolean recordSound, boolean record, boolean motionWatching, boolean moving) {
         CameraView withoutAddress() {
-            return new CameraView(id, name, "", 0, "", null, false, enabled, readOnly, state, loginRetryAt, stream, null, sensitivity,
+            return new CameraView(id, name, "", 0, "", null, false, enabled, state, loginRetryAt, stream, null, sensitivity,
                     recordMode, recordSound, record, motionWatching, moving);
         }
     }
@@ -104,7 +104,7 @@ class CameraController {
         State state = !c.enabled() ? State.DISABLED : stream != null ? State.ONLINE
                 : refusal != null ? State.LOGIN_REFUSED : State.OFFLINE;
         return new CameraView(c.id(), c.name(), c.host(), c.port(), c.path(), c.username(), c.password() != null, c.enabled(),
-                c.readOnly(), state, state == State.LOGIN_REFUSED ? refusal.retryAt() : null, stream,
+                state, state == State.LOGIN_REFUSED ? refusal.retryAt() : null, stream,
                 c.motionPath(), c.sensitivity(), c.recordMode(), c.recordSound(), c.record(), motion.isWatching(c.id()), motion.isMoving(c.id()));
     }
 
@@ -194,9 +194,7 @@ class CameraController {
     }
 
     private Camera editable(String id) {
-        Camera camera = repository.find(id).orElseThrow(() -> new HttpStatusException(HttpStatus.NOT_FOUND, "No such camera"));
-        if (camera.readOnly()) throw new IllegalArgumentException("This camera comes from the configuration file.");
-        return camera;
+        return repository.find(id).orElseThrow(() -> new HttpStatusException(HttpStatus.NOT_FOUND, "No such camera"));
     }
 
     static Camera validate(String id, CameraInput in, @Nullable String storedPassword) {
@@ -227,7 +225,7 @@ class CameraController {
     private String freeId(@Nullable String name) {
         String base = slug(name == null ? "" : name);
         String id = base;
-        for (int i = 2; Camera.isSimulated(id) || repository.isUsed(id); i++) id = base + "-" + i;
+        for (int i = 2; repository.isUsed(id); i++) id = base + "-" + i;
         return id;
     }
 

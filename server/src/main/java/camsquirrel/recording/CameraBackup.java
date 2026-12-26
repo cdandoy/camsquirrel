@@ -79,7 +79,7 @@ class CameraBackup {
         if (!remote.uploads()) return;
         Duration kept = retention.get().remote();
         Map<String, List<Zone>> allZones = zones.all();
-        Backup backup = new Backup(1, kept.toDays(), cameras.all().stream().filter(c -> !c.readOnly()).map(c -> Saved.of(c, allZones.get(c.id()))).toList());
+        Backup backup = new Backup(1, kept.toDays(), cameras.all().stream().map(c -> Saved.of(c, allZones.get(c.id()))).toList());
         // An empty list would replace the copy that a new installation wants to restore.
         if (backup.cameras().isEmpty()) return;
         try {

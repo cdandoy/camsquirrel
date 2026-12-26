@@ -21,7 +21,6 @@ export interface Camera {
   hasPassword: boolean;
   enabled: boolean;
   /** From the configuration file: cannot be edited. */
-  readOnly: boolean;
   state: CameraState;
   /** With LOGIN_REFUSED: the time of the next attempt. */
   loginRetryAt?: number | null;

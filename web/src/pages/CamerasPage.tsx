@@ -57,7 +57,7 @@ function CameraSwitch({ camera, name, reason, onError }: { camera: Camera; name:
     setBusy(false);
   }
   return <Switch on={camera[name]} label={`${switchLabels[name]} ${camera.name}`} disabled={busy}
-    reason={camera.readOnly ? 'From the configuration file' : reason} onChange={change} />;
+    reason={reason} onChange={change} />;
 }
 
 interface Drag {
@@ -83,8 +83,7 @@ function useOrder(onError: (message?: string) => void) {
   const [order, setOrder] = useState<string[]>();
   const place = (c: Camera) => { const i = order?.indexOf(c.id) ?? 0; return i < 0 ? Infinity : i; };
   const rows = order && cameras ? [...cameras].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b))) : cameras ?? [];
-  // The simulated cameras are not in the database, and always the last ones.
-  const ids = rows.filter((c) => !c.readOnly).map((c) => c.id);
+  const ids = rows.map((c) => c.id);
 
   async function move(from: number, to: number) {
     if (order || to === from || to < 0 || to >= ids.length) return;
@@ -177,13 +176,12 @@ export function CamerasPage() {
               <tr key={c.id} style={order.style(i)}
                 className={`border-b border-line last:border-0 [&>td]:px-4 [&>td]:py-3 ${order.dragged === i ? 'bg-slate-800 shadow-lg' : ''}`}>
                 <td><div className="flex items-center gap-2">
-                  {order.canMove && !c.readOnly && (
+                  {order.canMove && (
                     <button type="button" aria-label={`Move ${c.name}`} title="Drag to change the order, or use the arrow keys"
                       onPointerDown={(e) => order.start(e, i)} onKeyDown={(e) => order.key(e, i)}
                       className="block cursor-grab touch-none rounded py-1 text-muted hover:text-accent active:cursor-grabbing"><GripVertical className="size-4" /></button>
                   )}
-                  {c.readOnly ? <span className="font-medium">{c.name}</span>
-                    : <Link to={`/cameras/${c.id}`} className="font-medium text-accent hover:underline">{c.name}</Link>}
+                  <Link to={`/cameras/${c.id}`} className="font-medium text-accent hover:underline">{c.name}</Link>
                 </div></td>
                 <td><CameraSwitch camera={c} name="enabled" onError={setError} /></td>
                 <td><CameraSwitch camera={c} name="record" reason={c.enabled ? undefined : 'The camera is off'} onError={setError} /></td>
@@ -195,10 +193,8 @@ export function CamerasPage() {
                 <td className="whitespace-nowrap tabular-nums">{c.stream?.kbps ? formatRate(c.stream.kbps) : '–'}</td>
                 <td><Motion camera={c} /></td>
                 <td className="text-right whitespace-nowrap">
-                  {c.readOnly ? <span className="text-xs text-muted">From the configuration file</span> : (
-                    <button type="button" aria-label={`Remove ${c.name}`} title="Remove" onClick={() => setRemoving(c)}
-                      className="rounded p-2 text-muted hover:text-red-300"><Trash2 className="size-4" /></button>
-                  )}
+                  <button type="button" aria-label={`Remove ${c.name}`} title="Remove" onClick={() => setRemoving(c)}
+                    className="rounded p-2 text-muted hover:text-red-300"><Trash2 className="size-4" /></button>
                 </td>
               </tr>
             ))}

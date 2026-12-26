@@ -15,7 +15,7 @@ export function CameraPage() {
   const { id, tab = '' } = useParams();
   const { cameras, refresh } = useStatus();
   if (!cameras) return null;
-  const camera = cameras.find((c) => c.id === id && !c.readOnly);
+  const camera = cameras.find((c) => c.id === id);
   return (
     <div className="max-w-5xl space-y-4">
       <div>

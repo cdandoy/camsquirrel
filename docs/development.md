@@ -207,15 +207,21 @@ in compliance mode until the end of its retention: nobody can delete it earlier,
 
 ## Simulated cameras
 
-Without a real camera, add this to `camsquirrel.local.yml`. `simulated-camera-count` is from 1 (the default) to 3. Each camera records about 12 GB per day.
+`docker compose --profile simulated up -d` starts three cameras without any hardware: `rtsp://127.0.0.1:8486/stream1` to `/stream3`. Add them
+on the page Cameras like all others (`CAMSQUIRREL_SIMULATED_CAMERA_PORT` changes the port). Each camera records about 1 GB per day, more with movement.
 
-```yaml
-camsquirrel:
-  simulated-camera: true
-  simulated-camera-count: 2
+In a folder with its own `.env`, `node mock-cameras/test-environment.mjs` makes a test environment from a new installation: an account and two of
+these cameras. The backend must run. The name and the password are in that file.
+
+The cameras show a still picture. The page http://127.0.0.1:8487 (`CAMSQUIRREL_SIMULATED_CAMERA_PAGE_PORT`) makes each one move, for some
+seconds or until you stop it, or takes it offline. A person, a dog and a car are recognized; an object is only a motion. A test can do the same:
+
+```bash
+curl -X PUT -H 'Content-Type: application/json' http://127.0.0.1:8487/api/cameras/1 --data '{"movement":"PERSON","seconds":10}'
+curl -X PUT -H 'Content-Type: application/json' http://127.0.0.1:8487/api/cameras/all --data '{"online":false}'
 ```
 
-Then start their container with `docker compose --profile simulated up -d`.
+The code is in `mock-cameras/`. After a change, use `docker compose restart camera`, or `docker compose up -d --build camera` for the pictures.
 
 ## Settings
 

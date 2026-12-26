@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Simulated cameras</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0 auto; max-width: 60rem; padding: 2rem 1rem; background: #0b0f12; color: #e2e8f0; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 1.4rem; }
+  h2 { margin: 0; font-size: 1.05rem; }
+  p { color: #94a3b8; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1.25rem 0; }
+  section { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: .75rem; padding: 1rem; border: 1px solid #1f2a30; border-radius: .75rem; background: #12181c; }
+  section > div:first-child { flex: 1 1 12rem; }
+  .state { color: #94a3b8; font-variant-numeric: tabular-nums; }
+  .group { display: flex; flex-wrap: wrap; gap: .25rem; }
+  button, select { padding: .45rem .8rem; border: 1px solid #2b3840; border-radius: .5rem; background: #1a2227; color: inherit; font: inherit; cursor: pointer; }
+  button:hover:enabled { border-color: #2dd4bf; }
+  button[aria-pressed=true] { border-color: #2dd4bf; background: #2dd4bf; color: #042f2e; font-weight: 600; }
+  button.offline[aria-pressed=true] { border-color: #f87171; background: #f87171; color: #450a0a; }
+  button:disabled { cursor: default; opacity: .4; }
+  :focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+  #error { color: #fca5a5; }
+</style>
+<h1>Simulated cameras</h1>
+<p>The change applies to all worktrees that use these cameras. The server forgets it at a restart.</p>
+<div class="bar">
+  <label>A movement lasts <select id="seconds"><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="120">2 minutes</option><option value="">until I stop it</option></select></label>
+  <button type="button" id="reset">All online and still</button>
+</div>
+<main></main>
+<p id="error" role="alert"></p>
+<script type="module">
+  const MOVEMENTS = [[null, 'Still'], ['OBJECT', 'Object'], ['PERSON', 'Person'], ['DOG', 'Dog'], ['CAR', 'Car']];
+  const main = document.querySelector('main'), error = document.querySelector('#error'), seconds = document.querySelector('#seconds');
+  const rows = new Map();
+
+  async function call(url, change) {
+    try {
+      const response = await fetch(url, change && { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message);
+      body.forEach(show);
+      error.textContent = '';
+    } catch (e) {
+      error.textContent = `The server does not answer: ${e.message}`;
+    }
+  }
+
+  function button(group, text, change) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.onclick = change;
+    group.append(b);
+    return b;
+  }
+
+  function row(id) {
+    const section = document.createElement('section');
+    section.innerHTML = '<div><h2></h2><span class="state"></span></div><div class="group" role="group" aria-label="Movement"></div><div class="group" role="group" aria-label="Connection"></div>';
+    section.querySelector('h2').textContent = `Camera ${id}`;
+    const [movement, connection] = section.querySelectorAll('.group');
+    const put = (change) => call(`/api/cameras/${id}`, change);
+    const moves = MOVEMENTS.map(([m, text]) => [m, button(movement, text, () => put({ movement: m, seconds: Number(seconds.value) || null }))]);
+    const online = button(connection, 'Online', () => put({ online: true })), offline = button(connection, 'Offline', () => put({ online: false }));
+    offline.className = 'offline';
+    main.append(section);
+    return { state: section.querySelector('.state'), moves, online, offline };
+  }
+
+  function show(c) {
+    if (!rows.has(c.id)) rows.set(c.id, row(c.id));
+    const r = rows.get(c.id);
+    const name = MOVEMENTS.find(([m]) => m === c.movement)[1];
+    r.state.textContent = !c.online ? 'Offline' : c.secondsLeft ? `${name}, ${c.secondsLeft} s left` : name;
+    for (const [m, b] of r.moves) { b.setAttribute('aria-pressed', c.movement === m); b.disabled = !c.online; }
+    r.online.setAttribute('aria-pressed', c.online);
+    r.offline.setAttribute('aria-pressed', !c.online);
+  }
+
+  document.querySelector('#reset').onclick = () => call('/api/cameras/all', { online: true, movement: null });
+  call('/api/cameras');
+  setInterval(() => call('/api/cameras'), 1000);
+</script>
+</html>

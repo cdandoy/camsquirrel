@@ -116,7 +116,7 @@ public class RestoreService {
             synchronized (backups) {
                 if (backup != null) {
                     for (CameraBackup.Saved c : backup.cameras()) {
-                        if (!removed.contains(c.id()) && !Camera.isSimulated(c.id()) && known.add(c.id())) backups.restore(c);
+                        if (!removed.contains(c.id()) && known.add(c.id())) backups.restore(c);
                     }
                 }
                 // From now on, the recordings can be played.
@@ -132,7 +132,7 @@ public class RestoreService {
                     PhotoName photo = name != null ? null : PhotoName.parse(key, RemoteName.inFolder(item.key())).orElse(null);
                     if (name == null && photo == null) continue;
                     String camera = name != null ? name.cameraId() : photo.cameraId();
-                    if (removed.contains(camera) || Camera.isSimulated(camera)) continue;
+                    if (removed.contains(camera)) continue;
                     if (known.add(camera)) {
                         // It was removed there, or the settings are missing.
                         cameras.insert(new Camera(camera, camera, "unknown", 554, "/stream1", null, null, false, null,

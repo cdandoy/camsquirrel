@@ -68,7 +68,7 @@ function RestoreSteps() {
       </Step>
       <Step number={3} open={!!state?.done} title="The camera passwords" description="They are never stored on S3. A camera records again when you connect it.">
         <ul className="divide-y divide-line">
-          {cameras.filter((c) => !c.readOnly).map((c) => <CameraLogin key={c.id} camera={c} onSaved={refresh} />)}
+          {cameras.map((c) => <CameraLogin key={c.id} camera={c} onSaved={refresh} />)}
         </ul>
         <Link to="/" className="btn btn-primary mt-4">Finish</Link>
       </Step>
