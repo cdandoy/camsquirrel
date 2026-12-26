@@ -30,7 +30,8 @@ class RemoteStorageController {
     /** The secret key never leaves the server. {@code profiles}: those of the AWS files of the server. The counts are explained at {@link RemoteStorage.Counts}. */
     @Serdeable
     record View(boolean enabled, @Nullable String endpoint, String region, String bucket, String prefix, @Nullable String accessKey,
-                boolean hasSecretKey, @Nullable String profile, List<String> profiles, boolean pathStyle, boolean lock, long stored, long onlyRemote, long waiting, @Nullable String error) {
+                boolean hasSecretKey, @Nullable String profile, List<String> profiles, boolean pathStyle, boolean lock, long stored, long onlyRemote, long waiting,
+                long undecided, long photos, long photosWaiting, @Nullable String error) {
     }
 
     /** Without {@code secretKey}, the stored one stays. With a {@code profile}, there are no keys. */
@@ -45,7 +46,7 @@ class RemoteStorageController {
         if (s == null) s = new RemoteSettings(false, null, "us-east-1", "", "", null, null, null, false, false);
         RemoteStorage.Counts c = storage.counts();
         return new View(s.enabled(), s.endpoint(), s.region(), s.bucket(), s.prefix(), s.accessKey(), s.secretKey() != null, s.profile(), ProfileCredentials.names(), s.pathStyle(), s.lock(),
-                c.stored(), c.onlyRemote(), c.waiting(), storage.error());
+                c.stored(), c.onlyRemote(), c.waiting(), c.undecided(), c.photos(), c.photosWaiting(), storage.error());
     }
 
     @Put

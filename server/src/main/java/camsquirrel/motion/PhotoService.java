@@ -3,12 +3,14 @@ package camsquirrel.motion;
 import camsquirrel.Database;
 import camsquirrel.recognition.Thing;
 import camsquirrel.recording.RecordingService;
+import camsquirrel.recording.UploadRules;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.scheduling.annotation.Scheduled;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,13 +57,14 @@ public class PhotoService {
         Optional<RecordingService.Position> localPosition(String cameraId, long time);
     }
 
-    private record Due(long eventId, String cameraId, long at) {
+    private record Due(long eventId, String cameraId, long at, long interval) {
     }
 
     public record Photo(long id, String cameraId, long takenAt) {
     }
 
     private final Database database;
+    private final UploadRules rules;
     private final Recordings recordings;
     private final Path root;
     private final long intervalMs;
@@ -70,14 +73,15 @@ public class PhotoService {
     private final Sampler sampler;
 
     @Inject
-    PhotoService(Database database, RecordingService recordings, MotionConfig config, @Value("${camsquirrel.data-dir}") String dataDir) {
-        this(database, recordings::localPosition, Path.of(dataDir).toAbsolutePath().normalize().resolve("photos"), config.photoInterval().toMillis(),
+    PhotoService(Database database, UploadRules rules, RecordingService recordings, MotionConfig config, @Value("${camsquirrel.data-dir}") String dataDir) {
+        this(database, rules, recordings::localPosition, Path.of(dataDir).toAbsolutePath().normalize().resolve("photos"), config.photoInterval().toMillis(),
                 Clock.systemUTC(), (recording, offsetMs, photo) -> ffmpeg(config.ffmpeg(), recording, offsetMs, photo),
                 (recording, offsetMs, durationMs, intervalMs, folder) -> samples(config.ffmpeg(), recording, offsetMs, durationMs, intervalMs, folder));
     }
 
-    PhotoService(Database database, Recordings recordings, Path root, long intervalMs, Clock clock, Extractor extractor, Sampler sampler) {
+    PhotoService(Database database, UploadRules rules, Recordings recordings, Path root, long intervalMs, Clock clock, Extractor extractor, Sampler sampler) {
         this.database = database;
+        this.rules = rules;
         this.recordings = recordings;
         this.root = root;
         this.intervalMs = intervalMs;
@@ -89,8 +93,12 @@ public class PhotoService {
     @Scheduled(fixedDelay = "2s", initialDelay = "10s")
     @ExecuteOn(TaskExecutors.BLOCKING)
     void takePhotos() throws InterruptedException {
-        List<Due> due = database.query(rs -> new Due(rs.getLong(1), rs.getString(2), rs.getLong(3)), """
-                SELECT id, camera_id, next_photo_at FROM motion_event WHERE next_photo_at <= ended_at
+        // It stays the same during a motion. If only photos are uploaded, there must be enough of them.
+        long present = rules.get().photoIntervalMs();
+        database.update("UPDATE motion_event SET photo_interval = ? WHERE photo_interval = 0 AND next_photo_at <= ended_at",
+                present == 0 ? intervalMs : Math.min(intervalMs, present));
+        List<Due> due = database.query(rs -> new Due(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4)), """
+                SELECT id, camera_id, next_photo_at, photo_interval FROM motion_event WHERE next_photo_at <= ended_at
                 ORDER BY next_photo_at DESC LIMIT ?
                 """, BATCH);
         for (Due d : due) {
@@ -100,11 +108,12 @@ public class PhotoService {
                     take(d, position.get());
                 } catch (IOException e) {
                     LOG.warn("No photo of {} at {}: {}", d.cameraId(), d.at(), e.getMessage());
+                    unseen(d.eventId());
                 }
             } else if (clock.millis() - d.at() < WAIT_MS) {
                 continue; // The recording is not complete yet.
             }
-            database.update("UPDATE motion_event SET next_photo_at = ? WHERE id = ?", d.at() + intervalMs, d.eventId());
+            database.update("UPDATE motion_event SET next_photo_at = ? WHERE id = ?", d.at() + d.interval(), d.eventId());
         }
     }
 
@@ -118,7 +127,29 @@ public class PhotoService {
         } finally {
             Files.deleteIfExists(unfinished);
         }
-        database.update("INSERT INTO photo (event_id, camera_id, taken_at) VALUES (?, ?, ?)", d.eventId(), d.cameraId(), d.at());
+        insert(d.eventId(), d.cameraId(), d.at(), null);
+    }
+
+    /** Also notes what to do with its remote copy, see {@link camsquirrel.recording.PhotoUploads}. */
+    private void insert(long eventId, String cameraId, long at, @Nullable String objects) {
+        UploadRules.Rules r = rules.get();
+        database.transaction(s -> {
+            s.update("INSERT INTO photo (event_id, camera_id, taken_at, objects) VALUES (?, ?, ?, ?)", eventId, cameraId, at, objects);
+            return !r.uploadsPhotos() ? 0 : s.update("""
+                    INSERT INTO photo_copy (photo_id, camera_id, taken_at, state, every_ms, only_people) VALUES (last_insert_rowid(), ?, ?, 'WAITING', ?, ?)
+                    """, cameraId, at, r.photoIntervalMs(), r.onlyPeople() ? 1 : 0);
+        });
+    }
+
+    /** The recognition could not look at a part of the motion. */
+    public void unseen(long eventId) {
+        database.update("UPDATE motion_event SET unseen = 1 WHERE id = ?", eventId);
+    }
+
+    /** The recognition failed for this photo. It is not tried again. */
+    public void notRecognized(Photo photo) {
+        database.update("UPDATE motion_event SET unseen = 1 WHERE id = (SELECT event_id FROM photo WHERE id = ?)", photo.id());
+        analyzed(photo.id(), Set.of());
     }
 
     /** Deletes the photos of the events that are gone: their time is over, or their camera was removed. */
@@ -138,9 +169,9 @@ public class PhotoService {
         }
     }
 
-    Optional<Path> find(long id, Predicate<String> camera) {
-        return database.query(PhotoService::photo, "SELECT * FROM photo WHERE id = ?", id).stream().filter(p -> camera.test(p.cameraId()))
-                .map(p -> file(p.cameraId(), p.takenAt())).filter(Files::exists).findFirst();
+    /** Its file can be missing: then it is only in the remote store. */
+    Optional<Photo> find(long id, Predicate<String> camera) {
+        return database.query(PhotoService::photo, "SELECT * FROM photo WHERE id = ?", id).stream().filter(p -> camera.test(p.cameraId())).findFirst();
     }
 
     private static Photo photo(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -159,10 +190,10 @@ public class PhotoService {
      * that the same person does not get a photo again.
      */
     public List<Samples> samples(long interval, int limit) throws InterruptedException {
-        record Event(long id, String cameraId, long startedAt, long endedAt, long next, String known) {
+        record Event(long id, String cameraId, long startedAt, long endedAt, long next, long photoInterval, String known) {
         }
         List<Event> due = database.query(rs -> new Event(rs.getLong("id"), rs.getString("camera_id"), rs.getLong("started_at"),
-                rs.getLong("ended_at"), rs.getLong("next_sample_at"), rs.getString("known")), """
+                rs.getLong("ended_at"), rs.getLong("next_sample_at"), rs.getLong("photo_interval"), rs.getString("known")), """
                 SELECT e.*, (SELECT ifnull(group_concat(nullif(objects, '')), '') FROM photo WHERE event_id = e.id) AS known
                 FROM motion_event e WHERE next_sample_at <= ended_at AND next_photo_at > next_sample_at
                   AND NOT EXISTS (SELECT 1 FROM photo WHERE event_id = e.id AND objects IS NULL)
@@ -188,10 +219,11 @@ public class PhotoService {
                     long at = e.next() + i * interval;
                     Path file = folder.resolve((i + 1) + ".jpg");
                     // At the other times there is a photo.
-                    if ((at - e.startedAt()) % intervalMs != 0 && Files.exists(file)) pictures.add(new Sample(file, at));
+                    if ((at - e.startedAt()) % (e.photoInterval() == 0 ? intervalMs : e.photoInterval()) != 0 && Files.exists(file)) pictures.add(new Sample(file, at));
                 }
             } catch (IOException x) {
                 LOG.warn("No pictures of {} at {}: {}", e.cameraId(), e.next(), x.getMessage());
+                unseen(e.id());
             }
             Set<Thing> known = e.known().isEmpty() ? Set.of() : Arrays.stream(e.known().split(",")).map(Thing::valueOf).collect(Collectors.toSet());
             result.add(new Samples(e.id(), e.cameraId(), known, pictures, folder, e.next() + count * interval));
@@ -204,7 +236,7 @@ public class PhotoService {
         Path file = file(samples.cameraId(), sample.at());
         Files.createDirectories(file.getParent());
         Files.move(sample.file(), file, StandardCopyOption.REPLACE_EXISTING);
-        database.update("INSERT INTO photo (event_id, camera_id, taken_at, objects) VALUES (?, ?, ?, ?)", samples.eventId(), samples.cameraId(), sample.at(), names(things));
+        insert(samples.eventId(), samples.cameraId(), sample.at(), Thing.names(things));
     }
 
     /** The pictures are not needed any more. */
@@ -228,17 +260,13 @@ public class PhotoService {
         database.update("UPDATE motion_event SET next_sample_at = ? WHERE id = ?", at, eventId);
     }
 
-    private static String names(Set<Thing> things) {
-        return things.stream().sorted().map(Thing::name).collect(Collectors.joining(","));
-    }
-
     /** The newest photos that nobody has analyzed. */
     public List<Photo> notAnalyzed(int limit) {
         return database.query(PhotoService::photo, "SELECT * FROM photo WHERE objects IS NULL ORDER BY taken_at DESC LIMIT ?", limit);
     }
 
     public void analyzed(long id, Set<Thing> things) {
-        database.update("UPDATE photo SET objects = ? WHERE id = ?", names(things), id);
+        database.update("UPDATE photo SET objects = ? WHERE id = ?", Thing.names(things), id);
     }
 
     public Path file(Photo photo) {

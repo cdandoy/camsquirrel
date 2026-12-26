@@ -125,15 +125,15 @@ them. A recording without motion stays on the local disk for one hour (page Sett
 recording, the server keeps it.
 
 The server also takes a photo at the start of each motion, and then one each 10 s (`camsquirrel.motion.photo-interval`).
-The photos come from the recording, 1280 pixels wide. They are only on the local disk, in `photos` in the data folder, and stay as long
-as the event.
+The photos come from the recording, 1280 pixels wide. They are on the local disk, in `photos` in the data folder, and stay as long
+as the event. The rules for the uploads can also send them to the remote storage.
 
 ### People, pets and cars
 
 The server looks for people, pets (cats and dogs) and cars, and the page **Motion** can show only one of them. It looks at
 each photo, and at one picture per second between them (page Settings, tab **Motion**). A picture that shows something new
 becomes a photo.
-This runs on the computer itself: no photo leaves it. The model is [YOLOX-S](https://github.com/Megvii-BaseDetection/YOLOX)
+This runs on the computer itself: the recognition sends no photo anywhere. The model is [YOLOX-S](https://github.com/Megvii-BaseDetection/YOLOX)
 (Apache License 2.0), with ONNX Runtime. Gradle downloads it for the development; otherwise set its file in
 `camsquirrel.recognition.model`. Without the file, nothing is recognized.
 
@@ -166,6 +166,17 @@ Configure S3 or a compatible store on the page Settings, tab **Remote storage**.
 - With another endpoint, bucket or folder, the recordings that are still on the local disk are uploaded there. The server
   forgets the others, and deletes nothing at the old place.
 
+### What to upload
+
+By default, each recording that is kept. The page Settings, tab Remote storage, can change that for new footage:
+
+- **Video**, and with an option also all photos, or **Photos only**: for each camera at most one every 2 to 60 s, also between
+  two motions. The first photo of a motion with a person is always uploaded. For an interval shorter than 10 s, the server also takes the photos more often.
+- **Only when a person is detected:** the recordings of a motion with a person, with the margin before and after it, and its
+  photos. The rest stays on the local disk. The upload waits until a person is found, or until the motion has ended and is analyzed.
+- In doubt, the footage is uploaded: without the recognition model, after an error, for a motion without any photo, without
+  a result after one hour, and when the motion detection was off.
+
 ### Encryption and recovery
 
 The server encrypts each recording before the upload (AES-256-GCM). Each installation creates its own key at its first
@@ -175,10 +186,11 @@ start, in `encryption.keys` in the data folder. The local recordings are not enc
   recordings in the store.
 - After the loss of a computer, choose **Restore from a lost computer** on the new installation, after the first account. It
   asks for the bucket, the code and the camera passwords. Do this before you add cameras, or they can appear twice. It
-  finds the recordings, the motions and the cameras again, but not the photos, the users and the camera passwords.
+  finds the recordings, the uploaded photos, the motions and the cameras again, but not the users and the camera passwords.
 - The code stays the same after a restore. The key of the new installation is kept only if it has encrypted something.
 - The names of the objects are not encrypted. They show the camera ids and the times, and tell a restore all it needs:
   `install-<key id>/<camera>/<day>/<start>_<duration>_<header size>_<sound>_<m: motion, n: none>.csq`.
+  A photo is `.../p<time>_<start of the motion>_<things>.csq`. What it shows is hidden with the key.
 - To get a normal video file, use the download button on the page Motion.
 
 ### Object Lock

@@ -39,19 +39,22 @@ class RecognitionService {
 
     private final PhotoService photos;
     private final RecognitionSettings settings;
+    private final RecognitionState state;
     private final @Nullable RecognitionConfig config;
     private boolean started;
     private @Nullable YoloxDetector yolox;
     private @Nullable Detector detector;
 
     @Inject
-    RecognitionService(PhotoService photos, RecognitionSettings settings, RecognitionConfig config) {
+    RecognitionService(PhotoService photos, RecognitionSettings settings, RecognitionState state, RecognitionConfig config) {
+        this.state = state;
         this.photos = photos;
         this.settings = settings;
         this.config = config;
     }
 
-    RecognitionService(PhotoService photos, RecognitionSettings settings, Detector detector) {
+    RecognitionService(PhotoService photos, RecognitionSettings settings, RecognitionState state, Detector detector) {
+        this.state = state;
         this.photos = photos;
         this.settings = settings;
         this.config = null;
@@ -65,7 +68,9 @@ class RecognitionService {
         if (!started) start();
         if (detector == null) return;
         for (PhotoService.Photo photo : photos.notAnalyzed(PHOTOS)) {
-            photos.analyzed(photo.id(), detect(photos.file(photo)));
+            Set<Thing> things = detect(photos.file(photo));
+            if (things == null) photos.notRecognized(photo);
+            else photos.analyzed(photo.id(), things);
         }
         int seconds = settings.get().intervalSeconds();
         if (seconds == 0) {
@@ -79,9 +84,11 @@ class RecognitionService {
                 for (PhotoService.Sample sample : samples.pictures()) {
                     if (known.size() == Thing.values().length) break;
                     Set<Thing> things = detect(sample.file());
-                    if (known.addAll(things)) photos.keep(samples, sample, things);
+                    if (things == null) photos.unseen(samples.eventId());
+                    else if (known.addAll(things)) photos.keep(samples, sample, things);
                 }
             } catch (IOException e) {
+                photos.unseen(samples.eventId());
                 LOG.warn("Cannot keep a photo of {}: {}", samples.cameraId(), e.getMessage());
             } finally {
                 photos.sampled(samples);
@@ -89,12 +96,16 @@ class RecognitionService {
         }
     }
 
-    private Set<Thing> detect(Path picture) {
+    /** Null after an error: that is not the same as a picture that shows nothing. */
+    private @Nullable Set<Thing> detect(Path picture) {
         try {
-            return detector.detect(picture);
+            Set<Thing> things = detector.detect(picture);
+            state.result(null);
+            return things;
         } catch (Exception e) {
             LOG.warn("Cannot analyze {}: {}", picture, e.getMessage());
-            return Set.of();
+            state.result("A picture could not be analyzed: " + e.getMessage());
+            return null;
         }
     }
 
@@ -102,6 +113,7 @@ class RecognitionService {
         started = true;
         if (config.model() == null || !Files.exists(Path.of(config.model()))) {
             LOG.warn("People, pets and cars are not recognized: there is no model file {}", config.model());
+            state.off("The recognition model is missing.");
             return;
         }
         try {
@@ -115,6 +127,7 @@ class RecognitionService {
         } catch (Exception | LinkageError e) {
             // For example a Mac with an Intel processor: ONNX Runtime has no library for it.
             LOG.warn("People, pets and cars are not recognized on this computer: {}", e.toString());
+            state.off("The recognition does not work on this computer.");
         }
     }
 

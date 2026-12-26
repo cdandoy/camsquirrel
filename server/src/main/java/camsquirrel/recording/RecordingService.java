@@ -49,6 +49,7 @@ public class RecordingService {
     private final RecordingConfig config;
     private final RetentionSettings retention;
     private final RecordingFilter filter;
+    private final UploadRules rules;
     private final MotionEvents events;
     private final SoundEditor soundEditor;
     private final RemoteStore remote;
@@ -65,19 +66,20 @@ public class RecordingService {
 
     @jakarta.inject.Inject
     RecordingService(SegmentRepository repository, RecordingConfig config, RetentionSettings retention,
-                     RecordingFilter filter, MotionEvents events, RemoteStore remote, VideoKeys keys,
+                     RecordingFilter filter, UploadRules rules, MotionEvents events, RemoteStore remote, VideoKeys keys,
                      SoundEditor soundEditor, @Value("${camsquirrel.data-dir}") String dataDir) {
-        this(repository, config, retention, filter, events, remote, keys, soundEditor, Path.of(dataDir).toAbsolutePath().normalize().resolve("recordings"), Clock.systemUTC());
+        this(repository, config, retention, filter, rules, events, remote, keys, soundEditor, Path.of(dataDir).toAbsolutePath().normalize().resolve("recordings"), Clock.systemUTC());
     }
 
     RecordingService(SegmentRepository repository, RecordingConfig config, RetentionSettings retention,
-                     RecordingFilter filter, MotionEvents events, RemoteStore remote, VideoKeys keys,
+                     RecordingFilter filter, UploadRules rules, MotionEvents events, RemoteStore remote, VideoKeys keys,
                      SoundEditor soundEditor, Path root, Clock clock) {
         this.soundEditor = soundEditor;
         this.repository = repository;
         this.config = config;
         this.retention = retention;
         this.filter = filter;
+        this.rules = rules;
         this.events = events;
         this.remote = remote;
         this.keys = keys;
@@ -116,7 +118,9 @@ public class RecordingService {
             }
         }
         boolean undecided = filter.onlyMotion(m.group(1)) && !nearMotion(m.group(1), startedAt, info.durationMs());
-        repository.insert(m.group(1), relPath, startedAt, info, remote.uploads() && !undecided, undecided);
+        UploadRules.Rules r = rules.get();
+        SegmentRepository.Upload upload = !r.video() ? SegmentRepository.Upload.NO : r.onlyPeople() ? SegmentRepository.Upload.IF_PERSON : SegmentRepository.Upload.YES;
+        repository.insert(m.group(1), relPath, startedAt, info, remote.uploads() && !undecided, undecided, upload);
     }
 
     /** It is certain already that the recording is kept: thieves do not wait until the motion is over. */

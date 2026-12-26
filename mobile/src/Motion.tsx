@@ -130,12 +130,12 @@ function Card({ server, event, name, show, columns, onPlay }: {
   const time = new Date(at).toLocaleTimeString();
   const things = thingsOf(event);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Play ${name} at ${time}${things.map((t) => `, ${THINGS[t].label.toLowerCase()}`).join('')}`}
+    <Pressable accessibilityRole="button" disabled={event.video === false} accessibilityLabel={`${event.video === false ? 'Only photos of' : 'Play'} ${name} at ${time}${things.map((t) => `, ${THINGS[t].label.toLowerCase()}`).join('')}`}
       onPress={() => onPlay(event, at)} style={({ pressed }) => [styles.card, { maxWidth: `${100 / columns}%` }, pressed && styles.pressed]}>
       <View style={styles.photo}>
         {photo ? <Image source={{ uri: `${server}/api/photos/${photo.id}.jpg` }} style={StyleSheet.absoluteFill} resizeMode="contain" />
           : <Text style={shared.muted}>{Date.now() - event.startedAt < PHOTO_WAIT_MS ? 'The photo comes in some seconds' : 'No photo'}</Text>}
-        <View style={styles.play}><MaterialCommunityIcons name="play" size={22} color="#fff" /></View>
+        {event.video !== false && <View style={styles.play}><MaterialCommunityIcons name="play" size={22} color="#fff" /></View>}
       </View>
       <View style={styles.caption}>
         <Text style={[shared.text, styles.name]} numberOfLines={1}>{name}</Text>

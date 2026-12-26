@@ -5,6 +5,7 @@ import { DailyVolumes } from '../components/DailyVolumes';
 import { RecoveryPanel } from '../components/Recovery';
 import { RemoteStorageForm } from '../components/RemoteStorageForm';
 import { Tabs } from '../components/Tabs';
+import { UploadRulesForm } from '../components/UploadRulesForm';
 import { UserList } from '../components/UserList';
 import { formatBytes, message } from '../format';
 import { useStatus } from '../status';
@@ -178,6 +179,9 @@ export function SettingsPage() {
         }>
           <Section title="S3" description="A second copy of the recordings, on AWS S3 or a compatible store. CamSquirrel encrypts it, and plays it when the local copy is gone. Before it saves, it tests the store with a small file.">
             <RemoteStorageForm />
+          </Section>
+          <Section title="What to upload" description="Less footage on S3 costs less. Everything stays on the local disk for its normal retention.">
+            <UploadRulesForm />
           </Section>
           <Section title="Recovery" description="The recordings on S3 are encrypted with a key that only this computer has. The recovery code is a copy of it: without the code, nobody can read them after the loss of this computer.">
             <RecoveryPanel />

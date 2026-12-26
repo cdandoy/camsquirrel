@@ -1,5 +1,5 @@
 import { Download, ImageOff } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { getEvents, photoUrl, videoUrl, type MotionEvent, type Photo, type Thing } from '../api';
 import { message } from '../format';
@@ -21,6 +21,8 @@ function formatDuration(ms: number) {
 /** The recording of the event is complete after this time, and so are its photos. */
 const PHOTO_WAIT_MS = 30_000;
 
+const PICTURE = 'relative block aspect-video bg-black hover:brightness-110';
+
 /** A large photo that opens the recording, and the other photos of the same motion. */
 function EventCard({ event, name, show }: { event: MotionEvent; name: string; show: string }) {
   const [chosen, setChosen] = useState<number>();
@@ -30,18 +32,19 @@ function EventCard({ event, name, show }: { event: MotionEvent; name: string; sh
   const selected = Math.max(0, event.photos.findIndex((p) => p.id === best));
   const photo = event.photos[selected];
   const at = photo?.takenAt ?? event.startedAt;
+  const picture = (children: ReactNode) => event.video || !photo
+    ? <Link to={`/?at=${at}`} title="Play the recordings of all cameras" className={PICTURE}>{children}</Link>
+    : <a href={photoUrl(photo)} target="_blank" rel="noreferrer" title="Open the photo: there is no recording of this motion" className={PICTURE}>{children}</a>;
   return (
     <li className="panel flex min-w-0 flex-col overflow-hidden text-sm">
-      <Link to={`/?at=${at}`} title="Play the recordings of all cameras" className="relative block aspect-video bg-black hover:brightness-110">
-        {photo
-          ? <img src={photoUrl(photo)} alt={`${name} at ${new Date(at).toLocaleTimeString()}`} loading="lazy" className="h-full w-full object-contain" />
-          : (
-            <span className="flex h-full flex-col items-center justify-center gap-2 text-muted">
-              <ImageOff className="size-6" aria-hidden />
-              {Date.now() - event.startedAt < PHOTO_WAIT_MS ? 'The photo comes in some seconds' : 'No photo'}
-            </span>
-          )}
-      </Link>
+      {picture(photo
+        ? <img src={photoUrl(photo)} alt={`${name} at ${new Date(at).toLocaleTimeString()}`} loading="lazy" className="h-full w-full object-contain" />
+        : (
+          <span className="flex h-full flex-col items-center justify-center gap-2 text-muted">
+            <ImageOff className="size-6" aria-hidden />
+            {Date.now() - event.startedAt < PHOTO_WAIT_MS ? 'The photo comes in some seconds' : 'No photo'}
+          </span>
+        ))}
       {event.photos.length > 1 && (
         <div className="flex gap-1 overflow-x-auto p-1">
           {event.photos.map((p, i) => (
@@ -58,8 +61,8 @@ function EventCard({ event, name, show }: { event: MotionEvent; name: string; sh
         <span className="tabular-nums">{new Date(at).toLocaleTimeString()}</span>
         <ThingBadges things={thingsOf(event)} />
         <span className="ml-auto text-muted tabular-nums">{formatDuration(event.endedAt - event.startedAt)}</span>
-        <a href={videoUrl(event.cameraId, event.startedAt - MARGIN_MS, event.endedAt + MARGIN_MS)} download title="Download the video" aria-label={`Download the video of ${name}`}
-          className="rounded p-1 text-muted hover:text-slate-100"><Download className="size-4" /></a>
+        {event.video ? <a href={videoUrl(event.cameraId, event.startedAt - MARGIN_MS, event.endedAt + MARGIN_MS)} download title="Download the video" aria-label={`Download the video of ${name}`}
+          className="rounded p-1 text-muted hover:text-slate-100"><Download className="size-4" /></a> : <span className="text-muted">Only photos</span>}
       </p>
     </li>
   );

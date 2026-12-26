@@ -69,6 +69,8 @@ export interface MotionEvent {
   cameraId: string;
   startedAt: number;
   endedAt: number;
+  /** At least a part of it can be played. Otherwise only the photos are left. */
+  video: boolean;
   /** One each 10 s, and one when something new is recognized. The first ones come some seconds after the start. */
   photos: Photo[];
 }
@@ -130,8 +132,26 @@ export interface RemoteStorage {
   stored: number;
   onlyRemote: number;
   waiting: number;
+  /** Recordings that wait until the recognition has looked for a person. */
+  undecided: number;
+  photos: number;
+  photosWaiting: number;
   /** Of the last upload. */
   error?: string | null;
+}
+
+/** What goes to the remote storage. */
+export interface UploadRules {
+  /** false: only photos. */
+  video: boolean;
+  /** With the video, also all photos. */
+  photos: boolean;
+  /** Without the video: at most one photo of each camera in this time. */
+  photoSeconds: number;
+  onlyPeople: boolean;
+  /** Then everything is uploaded, also with onlyPeople. */
+  recognitionOff: boolean;
+  recognitionError?: string | null;
 }
 
 export interface Retention {
@@ -229,12 +249,13 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-/** `found`: files of the store. `recordings` and `cameras`: what was not known here. */
+/** `found`: files of the store. `recordings`, `photos` and `cameras`: what was not known here. */
 export interface RestoreState {
   running: boolean;
   done: boolean;
   found: number;
   recordings: number;
+  photos: number;
   cameras: number;
   error?: string | null;
 }
@@ -250,6 +271,7 @@ export interface DailyVolume {
   day: string;
   cameraId: string;
   bytes: number;
+  /** On S3, with the photos. */
   recordings: number;
 }
 
@@ -331,6 +353,9 @@ export const setRecognition = (settings: RecognitionSettings) => call<Recognitio
 export const getRemoteStorage = () => call<RemoteStorage>('GET', '/api/settings/remote');
 /** Tests the store first, if it is enabled. */
 export const setRemoteStorage = (input: RemoteStorageInput) => call<RemoteStorage>('PUT', '/api/settings/remote', input);
+export const getUploadRules = () => call<UploadRules>('GET', '/api/settings/uploads');
+export const setUploadRules = ({ video, photos, photoSeconds, onlyPeople }: UploadRules) =>
+  call<UploadRules>('PUT', '/api/settings/uploads', { video, photos, photoSeconds, onlyPeople });
 /** Newest first, at most 1000. Without a camera: of all cameras. */
 export const getEvents = (from: number, to: number, camera?: string) =>
   call<MotionEvent[]>('GET', `/api/events?from=${from}&to=${to}${camera ? `&camera=${camera}` : ''}`);

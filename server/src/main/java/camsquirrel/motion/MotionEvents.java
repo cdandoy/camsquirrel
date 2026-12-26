@@ -16,12 +16,13 @@ public class MotionEvents {
     public record Photo(long id, long takenAt, @Nullable List<Thing> things) {
     }
 
+    /** {@code video}: a part of it can be played. */
     @Serdeable
-    public record Event(long id, String cameraId, long startedAt, long endedAt, List<Photo> photos) {
+    public record Event(long id, String cameraId, long startedAt, long endedAt, boolean video, List<Photo> photos) {
     }
 
     private static final Database.Row<Event> ROW =
-            rs -> new Event(rs.getLong("id"), rs.getString("camera_id"), rs.getLong("started_at"), rs.getLong("ended_at"),
+            rs -> new Event(rs.getLong("id"), rs.getString("camera_id"), rs.getLong("started_at"), rs.getLong("ended_at"), rs.getBoolean("video"),
                     photos(rs.getString("photos")));
 
     private final Database database;
@@ -66,7 +67,10 @@ public class MotionEvents {
     public List<Event> between(@Nullable String cameraId, long from, long to, int limit) {
         return database.query(ROW, """
                 SELECT e.*, (SELECT group_concat(id || ':' || taken_at || ':' || ifnull(objects, '?'), ';') FROM (SELECT * FROM photo
-                             WHERE event_id = e.id ORDER BY taken_at)) AS photos
+                             WHERE event_id = e.id ORDER BY taken_at)) AS photos,
+                       EXISTS (SELECT 1 FROM segment s WHERE s.camera_id = e.camera_id AND s.started_at > e.started_at - 600000 AND s.started_at <= e.ended_at
+                               AND s.started_at + s.duration_ms > e.started_at
+                               AND EXISTS (SELECT 1 FROM segment_copy c WHERE c.segment_id = s.id AND c.state = 'STORED')) AS video
                 FROM motion_event e WHERE (?1 IS NULL OR camera_id = ?1) AND started_at < ?3 AND ended_at > ?2
                 ORDER BY started_at DESC LIMIT ?4
                 """, cameraId, from, to, limit);

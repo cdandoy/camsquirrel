@@ -24,6 +24,9 @@ public class SegmentRepository {
             FROM segment s
             """;
 
+    /** What the rules for the uploads say about a new segment. The order is that of the numbers in the database. */
+    public enum Upload { YES, IF_PERSON, NO }
+
     private final Database database;
 
     SegmentRepository(Database database) {
@@ -34,17 +37,18 @@ public class SegmentRepository {
      * Registers a finished local file, and queues its upload in the same transaction. False if it is already known.
      *
      * @param undecided nobody knows yet if there is motion, see {@link #undecided}. {@code upload} must then be false.
+     * @param rule      if it may be uploaded at all
      */
-    public boolean insert(String cameraId, String relPath, long startedAt, Fmp4Info info, boolean upload, boolean undecided) {
+    public boolean insert(String cameraId, String relPath, long startedAt, Fmp4Info info, boolean upload, boolean undecided, Upload rule) {
         return database.transaction(s -> {
             int inserted = s.update("""
-                    INSERT INTO segment (camera_id, rel_path, started_at, duration_ms, init_size, size, pcm_track, undecided)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (rel_path) DO NOTHING
-                    """, cameraId, relPath, startedAt, info.durationMs(), info.initSize(), info.size(), info.pcmTrack(), undecided ? 1 : 0);
+                    INSERT INTO segment (camera_id, rel_path, started_at, duration_ms, init_size, size, pcm_track, undecided, upload)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (rel_path) DO NOTHING
+                    """, cameraId, relPath, startedAt, info.durationMs(), info.initSize(), info.size(), info.pcmTrack(), undecided ? 1 : 0, rule.ordinal());
             if (inserted == 0) return false;
             String copy = "INSERT INTO segment_copy (segment_id, store, state) SELECT id, ?, ? FROM segment WHERE rel_path = ?";
             s.update(copy, "LOCAL", "STORED", relPath);
-            if (upload) s.update(copy, "REMOTE", "PENDING", relPath);
+            if (upload && rule == Upload.YES) s.update(copy, "REMOTE", "PENDING", relPath);
             return true;
         });
     }
@@ -56,8 +60,21 @@ public class SegmentRepository {
 
     public void keep(long id, boolean upload) {
         database.transaction(s -> {
-            if (upload) s.update("INSERT INTO segment_copy (segment_id, store, state) VALUES (?, 'REMOTE', 'PENDING')", id);
+            if (upload) s.update("INSERT INTO segment_copy (segment_id, store, state) SELECT id, 'REMOTE', 'PENDING' FROM segment WHERE id = ? AND upload = 0", id);
             return s.update("UPDATE segment SET undecided = 0 WHERE id = ?", id);
+        });
+    }
+
+    /** The kept segments that are uploaded only if there is a person, oldest first. They wait for {@link #decided}. */
+    List<Segment> waitForPerson() {
+        return query("WHERE s.upload = 1 AND s.undecided = 0 ORDER BY s.started_at");
+    }
+
+    /** @param wanted there is a person, or nobody knows. {@code uploads}: the uploads are on */
+    void decided(long id, boolean wanted, boolean uploads) {
+        database.transaction(s -> {
+            if (s.update("UPDATE segment SET upload = ? WHERE id = ? AND upload = 1", (wanted ? Upload.YES : Upload.NO).ordinal(), id) == 0 || !wanted || !uploads) return 0;
+            return s.update("INSERT INTO segment_copy (segment_id, store, state) VALUES (?, 'REMOTE', 'PENDING') ON CONFLICT DO NOTHING", id);
         });
     }
 
@@ -117,6 +134,7 @@ public class SegmentRepository {
                 JOIN segment_copy l ON l.segment_id = s.id AND l.store = 'LOCAL'
                 WHERE s.started_at + s.duration_ms < ?
                   AND NOT EXISTS (SELECT 1 FROM segment_copy p WHERE p.segment_id = s.id AND p.state = 'PENDING')
+                  AND NOT (s.upload = 1 AND s.undecided = 0)
                 ORDER BY s.started_at LIMIT ?
                 """, cutoff, limit);
     }
@@ -147,8 +165,11 @@ public class SegmentRepository {
                 """, cameraId, now, limit);
     }
 
+    /** Also remote photos. */
     public boolean hasRecordings(String cameraId) {
-        return !query("WHERE s.camera_id = ? LIMIT 1", cameraId).isEmpty();
+        return !database.query(rs -> 1, """
+                SELECT 1 WHERE EXISTS (SELECT 1 FROM segment WHERE camera_id = ?1) OR EXISTS (SELECT 1 FROM photo_copy WHERE camera_id = ?1)
+                """, cameraId).isEmpty();
     }
 
     /** The store refused to delete the copy: tries again after this time. */
@@ -189,20 +210,21 @@ public class SegmentRepository {
         update("DELETE FROM removed_camera WHERE id = ?", cameraId);
     }
 
-    /** Bytes per store. {@code pending} is the part of the remote store that still waits for its upload. */
+    /** Bytes per store, the remote one with its photos. {@code pending} is the part of the remote store that still waits for its upload. */
     public record Usage(long local, long remote, long pending) {
     }
 
     public Usage usage() {
         return database.query(rs -> new Usage(rs.getLong(1), rs.getLong(2), rs.getLong(3)), """
                 SELECT sum(s.size) FILTER (WHERE c.store = 'LOCAL'),
-                       sum(s.size) FILTER (WHERE c.store = 'REMOTE' AND c.state = 'STORED'),
+                       ifnull(sum(s.size) FILTER (WHERE c.store = 'REMOTE' AND c.state = 'STORED'), 0)
+                         + (SELECT ifnull(sum(size), 0) FROM photo_copy WHERE state = 'STORED'),
                        sum(s.size) FILTER (WHERE c.store = 'REMOTE' AND c.state = 'PENDING')
                 FROM segment s JOIN segment_copy c ON c.segment_id = s.id
                 """).getFirst();
     }
 
-    /** {@code day}: 2026-12-24, in the time zone of the server. */
+    /** {@code day}: 2026-12-24, in the time zone of the browser. {@code recordings}: in the remote store, with the photos. */
     @Serdeable
     public record DailyVolume(String day, String cameraId, long bytes, long recordings) {
     }
@@ -213,9 +235,11 @@ public class SegmentRepository {
         record Quarter(long start, String cameraId, long bytes, long recordings) {
         }
         List<Quarter> quarters = database.query(rs -> new Quarter(rs.getLong(1) * QUARTER_MS, rs.getString(2), rs.getLong(3), rs.getLong(4)), """
-                SELECT s.started_at / 900000 AS quarter, s.camera_id, sum(s.size), count(*)
-                FROM segment s JOIN segment_copy c ON c.segment_id = s.id AND c.store = ? AND c.state = 'STORED'
-                WHERE s.started_at >= ? GROUP BY quarter, s.camera_id ORDER BY quarter, s.camera_id
+                SELECT at / 900000 AS quarter, camera_id, sum(size), count(*) FROM (
+                    SELECT s.started_at AS at, s.camera_id, s.size
+                    FROM segment s JOIN segment_copy c ON c.segment_id = s.id AND c.store = ?1 AND c.state = 'STORED'
+                    UNION ALL SELECT taken_at, camera_id, size FROM photo_copy WHERE ?1 = 'REMOTE' AND state = 'STORED')
+                WHERE at >= ?2 GROUP BY quarter, camera_id ORDER BY quarter, camera_id
                 """, store, since);
         Map<List<String>, DailyVolume> days = new TreeMap<>(Comparator.comparing((List<String> k) -> k.get(0)).thenComparing(k -> k.get(1)));
         for (Quarter q : quarters) {

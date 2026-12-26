@@ -34,6 +34,8 @@ export interface MotionEvent {
   cameraId: string;
   startedAt: number;
   endedAt: number;
+  /** false: only the photos are left. Older servers do not send it. */
+  video?: boolean;
   photos: Photo[];
 }
 

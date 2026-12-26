@@ -19,8 +19,9 @@ import java.util.function.Consumer;
 public class RemoteStorage implements RemoteStore {
     private static final String SETTING = "remote-storage";
 
-    /** {@code stored}: recordings in the store. {@code onlyRemote}: those without a local copy. {@code waiting}: for their upload. */
-    public record Counts(long stored, long onlyRemote, long waiting) {
+    /** {@code stored}: recordings in the store. {@code onlyRemote}: those without a local copy. {@code waiting}: for their upload.
+     * {@code undecided}: nobody knows yet if there is a person. */
+    public record Counts(long stored, long onlyRemote, long waiting, long undecided, long photos, long photosWaiting) {
     }
 
     private record Current(RemoteSettings settings, S3Store store) {
@@ -69,11 +70,14 @@ public class RemoteStorage implements RemoteStore {
     }
 
     public Counts counts() {
-        return database.query(rs -> new Counts(rs.getLong(1), rs.getLong(2), rs.getLong(3)), """
+        return database.query(rs -> new Counts(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)), """
                 SELECT count(*) FILTER (WHERE state = 'STORED'),
                        count(*) FILTER (WHERE state = 'STORED' AND NOT EXISTS (
                            SELECT 1 FROM segment_copy l WHERE l.segment_id = c.segment_id AND l.store = 'LOCAL')),
-                       count(*) FILTER (WHERE state = 'PENDING')
+                       count(*) FILTER (WHERE state = 'PENDING'),
+                       (SELECT count(*) FROM segment WHERE upload = 1 AND undecided = 0),
+                       (SELECT count(*) FROM photo_copy WHERE state = 'STORED'),
+                       (SELECT count(*) FROM photo_copy WHERE state = 'PENDING')
                 FROM segment_copy c WHERE store = 'REMOTE'
                 """).getFirst();
     }
@@ -102,16 +106,19 @@ public class RemoteStorage implements RemoteStore {
                                 """);
                         s.update("DELETE FROM segment WHERE NOT EXISTS (SELECT 1 FROM segment_copy c WHERE c.segment_id = segment.id)");
                         s.update("UPDATE segment_copy SET state = 'PENDING', remote_key = NULL, locked_until = 0 WHERE store = 'REMOTE'");
+                        // Those without a local file are forgotten later, see PhotoUploads.
+                        s.update("UPDATE photo_copy SET state = 'PENDING', remote_key = NULL, size = 0, locked_until = 0 WHERE state = 'STORED'");
                     }
                     if (starts || settings.enabled() && moved) {
-                        // Not those without motion, or not decided yet.
+                        // Not those without motion, or not decided yet, or that the rules exclude.
                         s.update("""
                                 INSERT INTO segment_copy (segment_id, store, state)
                                 SELECT s.id, 'REMOTE', 'PENDING' FROM segment s JOIN segment_copy l ON l.segment_id = s.id AND l.store = 'LOCAL'
-                                WHERE s.undecided = 0 AND NOT EXISTS (SELECT 1 FROM segment_copy r WHERE r.segment_id = s.id AND r.store = 'REMOTE')
+                                WHERE s.undecided = 0 AND s.upload = 0 AND NOT EXISTS (SELECT 1 FROM segment_copy r WHERE r.segment_id = s.id AND r.store = 'REMOTE')
                                 """);
                     }
                     if (!settings.enabled()) s.update("DELETE FROM segment_copy WHERE store = 'REMOTE' AND state = 'PENDING'");
+                    s.update("UPDATE photo_copy SET attempts = 0, next_attempt_at = 0 WHERE state = 'PENDING'");
                     return s.update("UPDATE segment_copy SET attempts = 0, next_attempt_at = 0 WHERE state = 'PENDING'");
                 });
                 current = new Current(settings, store);

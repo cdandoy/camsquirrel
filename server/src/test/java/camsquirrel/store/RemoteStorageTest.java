@@ -105,7 +105,7 @@ class RemoteStorageTest {
     @Test
     void withoutUploadsNothingWaitsAndTheStoreStaysReadable() throws IOException {
         controller.set(input(true, "videos", "s"));
-        assertEquals(new RemoteStorage.Counts(2, 1, 1), storage.counts());
+        assertEquals(new RemoteStorage.Counts(2, 1, 1, 0, 0, 0), storage.counts());
         controller.set(input(false, "videos", null));
         assertFalse(storage.uploads());
         assertTrue(storage.configured());
@@ -123,6 +123,14 @@ class RemoteStorageTest {
         assertEquals(List.of("1 LOCAL STORED", "3 LOCAL STORED", "4 LOCAL STORED"), copies());
         controller.set(input(true, "other", null));
         assertEquals(List.of("1 LOCAL STORED", "1 REMOTE PENDING", "3 LOCAL STORED", "3 REMOTE PENDING", "4 LOCAL STORED"), copies());
+    }
+
+    @Test
+    void whatTheRulesExcludeIsNotUploadedLater() throws IOException {
+        database.update("UPDATE segment SET upload = 2 WHERE id = 3");
+        controller.set(input(false, "videos", "s"));
+        controller.set(input(true, "videos", null));
+        assertFalse(copies().contains("3 REMOTE PENDING"));
     }
 
     /** The migration for the installations that lost their queue. */

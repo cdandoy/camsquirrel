@@ -2,6 +2,8 @@ package camsquirrel.recording;
 
 import camsquirrel.Database;
 import camsquirrel.motion.MotionEvents;
+import camsquirrel.recognition.RecognitionState;
+import camsquirrel.recognition.RecognitionTestAccess;
 import camsquirrel.store.RemoteStore;
 import camsquirrel.store.VideoCipher;
 import camsquirrel.store.VideoKeys;
@@ -44,6 +46,8 @@ class RecordingServiceTest {
     private RecordingService service;
     private VideoKeys keys;
     private RetentionSettings retention;
+    private final RecognitionState recognition = new RecognitionState();
+    private UploadRules rules;
     private final FakeFilter filter = new FakeFilter();
     private Path file;
     private final FakeSound sound = new FakeSound();
@@ -70,7 +74,8 @@ class RecordingServiceTest {
     private RecordingService service(RemoteStore remote) {
         RecordingConfig config = new RecordingConfig(Duration.ofSeconds(10), Duration.ofHours(1), Duration.ofDays(1), Duration.ofDays(30));
         retention = new RetentionSettings(new Database(dataSource), config);
-        return new RecordingService(repository, config, retention, filter, new MotionEvents(new Database(dataSource)), remote, keys, sound, dir.resolve("recordings"), clock);
+        rules = new UploadRules(new Database(dataSource));
+        return new RecordingService(repository, config, retention, filter, rules, new MotionEvents(new Database(dataSource)), remote, keys, sound, dir.resolve("recordings"), clock);
     }
 
     /** The only object, decrypted. */
@@ -380,6 +385,121 @@ class RecordingServiceTest {
         filter.moving = true; // The clock does not move.
         service.decide();
         service.upload();
+        assertTrue(only().remote());
+    }
+
+    private PersonFilter people() {
+        return new PersonFilter(new Database(dataSource), repository, filter, recognition, store, clock);
+    }
+
+    /** A motion during the recording, 60 s ago, completely analyzed. */
+    private void motion(String objects) {
+        long start = START.toEpochMilli() + 1000;
+        Database db = new Database(dataSource);
+        db.update("INSERT INTO motion_event (id, camera_id, started_at, ended_at, next_photo_at, next_sample_at) VALUES (1, 'door', ?1, ?1 + 1000, ?1 + 9000, ?1 + 9000)", start);
+        if (objects != null) db.update("INSERT INTO photo (event_id, camera_id, taken_at, objects) VALUES (1, 'door', ?, ?)", start, objects);
+        clock.now = START.plusSeconds(60);
+    }
+
+    /** Uploads after the decision about people. */
+    private boolean uploadsWithPeopleOnly() {
+        people().decide();
+        service.decide();
+        people().decide();
+        service.upload();
+        return only().remote();
+    }
+
+    @Test
+    void uploadsOnlyAMotionWithAPerson() throws IOException {
+        rules.set(new UploadRules.Rules(true, false, 5, true));
+        service.register(file);
+        service.upload();
+        assertTrue(store.objects.isEmpty());
+        motion("PET,CAR");
+        assertFalse(uploadsWithPeopleOnly());
+        assertTrue(only().local());
+        new Database(dataSource).update("UPDATE photo SET objects = 'PERSON'");
+        assertFalse(uploadsWithPeopleOnly(), "it is decided");
+    }
+
+    @Test
+    void uploadsAsSoonAsAPersonIsFound() throws IOException {
+        rules.set(new UploadRules.Rules(true, false, 5, true));
+        filter.onlyMotion = filter.moving = true;
+        service.register(file);
+        motion("PERSON,CAR");
+        clock.now = START.plusSeconds(4);
+        assertTrue(uploadsWithPeopleOnly());
+    }
+
+    @Test
+    void waitsForTheEndOfTheMotionAndForTheRecognition() throws IOException {
+        Database db = new Database(dataSource);
+        rules.set(new UploadRules.Rules(true, false, 5, true));
+        service.register(file);
+        motion("");
+        clock.now = START.plusSeconds(16);
+        assertFalse(uploadsWithPeopleOnly());
+        clock.now = START.plusSeconds(60);
+        db.update("UPDATE photo SET objects = NULL");
+        assertFalse(uploadsWithPeopleOnly());
+        assertEquals(1, repository.waitForPerson().size());
+        clock.now = START.plus(Duration.ofDays(2));
+        service.applyRetention();
+        assertTrue(Files.exists(file), "the local file waits too");
+        // The motion is deleted with the retention of the events only.
+        assertTrue(uploadsWithPeopleOnly(), "the recognition never came");
+    }
+
+    @Test
+    void uploadsIfTheRecognitionDoesNotWork() throws IOException {
+        Database db = new Database(dataSource);
+        rules.set(new UploadRules.Rules(true, false, 5, true));
+        service.register(file);
+        motion(null);
+        assertEquals(PersonFilter.Result.UNKNOWN, people().of(1), "a motion without a photo");
+        db.update("INSERT INTO photo (event_id, camera_id, taken_at, objects) VALUES (1, 'door', 1, '')");
+        assertEquals(PersonFilter.Result.NOBODY, people().of(1));
+        db.update("UPDATE motion_event SET unseen = 1");
+        assertEquals(PersonFilter.Result.UNKNOWN, people().of(1), "an error");
+        db.update("UPDATE motion_event SET unseen = 0");
+        RecognitionTestAccess.turnOff(recognition);
+        assertTrue(uploadsWithPeopleOnly(), "no model");
+    }
+
+    @Test
+    void footageWithoutMotionStaysLocalUnlessTheDetectionWasBlind() throws IOException {
+        rules.set(new UploadRules.Rules(true, false, 5, true));
+        service.register(file);
+        assertFalse(uploadsWithPeopleOnly());
+        assertEquals(1, repository.waitForPerson().size(), "a motion can still start");
+        clock.now = START.plusSeconds(60);
+        filter.keep = true;
+        assertTrue(uploadsWithPeopleOnly());
+
+        Path next = file.resolveSibling(START.getEpochSecond() + 100 + "-000000.mp4");
+        Files.copy(file, next);
+        service.register(next);
+        filter.keep = false;
+        clock.now = START.plusSeconds(200);
+        people().decide();
+        service.upload();
+        assertEquals(1, store.objects.size());
+        assertTrue(repository.waitForPerson().isEmpty());
+    }
+
+    @Test
+    void aNewRuleChangesOnlyNewRecordings() throws IOException {
+        store.down = true;
+        service.register(file);
+        rules.set(new UploadRules.Rules(false, false, 5, false));
+        Path next = file.resolveSibling(START.getEpochSecond() + 100 + "-000000.mp4");
+        Files.copy(file, next);
+        service.register(next);
+        store.down = false;
+        service.upload();
+        assertEquals(1, store.objects.size());
         assertTrue(only().remote());
     }
 

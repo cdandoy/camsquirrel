@@ -4,6 +4,7 @@ import camsquirrel.Database;
 import camsquirrel.recognition.RecognitionTestAccess;
 import camsquirrel.recognition.Thing;
 import camsquirrel.recording.RecordingService;
+import camsquirrel.recording.UploadRules;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
@@ -56,7 +57,7 @@ class PhotoServiceTest {
     private PhotoService service(long now) {
         PhotoService.Recordings recordings = (cameraId, time) ->
                 time < recordedUntil ? Optional.of(new RecordingService.Position(dir, time - START, 10_000 - (time - START) % 10_000)) : Optional.empty();
-        return new PhotoService(database, recordings, dir.resolve("photos"), 10_000, Clock.fixed(Instant.ofEpochMilli(now), ZoneOffset.UTC),
+        return new PhotoService(database, new UploadRules(database), recordings, dir.resolve("photos"), 10_000, Clock.fixed(Instant.ofEpochMilli(now), ZoneOffset.UTC),
                 (recording, offsetMs, photo) -> {
                     if (broken) throw new IOException("broken");
                     Files.writeString(photo, "photo " + offsetMs);
@@ -88,7 +89,7 @@ class PhotoServiceTest {
         assertEquals(List.of(0L, 10_000L, 20_000L), photoTimes());
 
         long photo = events.between("door", 0, Long.MAX_VALUE, 1).getFirst().photos().get(1).id();
-        assertEquals("photo 10000", Files.readString(service(START).find(photo, "door"::equals).orElseThrow()));
+        assertEquals("photo 10000", Files.readString(service(START).file(service(START).find(photo, "door"::equals).orElseThrow())));
     }
 
     @Test
@@ -152,6 +153,46 @@ class PhotoServiceTest {
         assertEquals(List.of(0L, 3_000L, 7_000L), photoTimes());
         assertEquals(List.of(List.of(), List.of(Thing.PERSON), List.of(Thing.PERSON, Thing.PET)),
                 events.between("door", 0, Long.MAX_VALUE, 1).getFirst().photos().stream().map(MotionEvents.Photo::things).toList());
+    }
+
+    @Test
+    void takesEnoughPhotosIfOnlyPhotosAreUploaded() throws Exception {
+        recordedUntil = START + 60_000;
+        long id = events.start("door", START);
+        take(START + 11_000);
+        new UploadRules(database).set(new UploadRules.Rules(false, false, 2, false));
+        events.extend(id, START + 12_000);
+        take(START + 40_000);
+        assertEquals(List.of(0L, 10_000L), photoTimes(), "a motion keeps its interval");
+        events.extend(events.start("door", START + 30_000), START + 34_500);
+        take(START + 50_000);
+        assertEquals(List.of(30_000L, 32_000L, 34_000L), photoTimes());
+        assertEquals(List.of(31_000L, 33_000L), sample(START + 50_000, 1_000).stream().filter(t -> t >= 30_000).toList());
+    }
+
+    private boolean unseen() {
+        return database.query(rs -> rs.getBoolean(1), "SELECT unseen FROM motion_event").getFirst();
+    }
+
+    @Test
+    void aFailedRecognitionIsNotTheSameAsNothing() throws Exception {
+        recordedUntil = START + 60_000;
+        events.extend(events.start("door", START), START + 3_000);
+        take(START + 11_000);
+        RecognitionTestAccess.analyze(service(START + 11_000), database, file -> Set.of());
+        assertFalse(unseen());
+        database.update("UPDATE motion_event SET next_sample_at = started_at + 1000");
+        RecognitionTestAccess.analyze(service(START + 11_000), database, file -> {
+            throw new IOException("broken");
+        });
+        assertTrue(unseen());
+        database.update("UPDATE motion_event SET unseen = 0");
+        database.update("UPDATE photo SET objects = NULL");
+        RecognitionTestAccess.analyze(service(START + 11_000), database, file -> {
+            throw new IOException("broken");
+        });
+        assertTrue(unseen());
+        assertEquals(0, service(START).notAnalyzed(10).size(), "it is not tried again");
     }
 
     @Test

@@ -2,6 +2,7 @@ package camsquirrel.motion;
 
 import camsquirrel.auth.Access;
 import camsquirrel.auth.User;
+import camsquirrel.recording.PhotoUploads;
 import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
@@ -25,8 +26,10 @@ class MotionController {
     private static final int LIMIT = 1000;
     private final MotionEvents events;
     private final PhotoService photos;
+    private final PhotoUploads uploads;
 
-    MotionController(MotionEvents events, PhotoService photos) {
+    MotionController(MotionEvents events, PhotoService photos, PhotoUploads uploads) {
+        this.uploads = uploads;
         this.photos = photos;
         this.events = events;
     }
@@ -46,8 +49,10 @@ class MotionController {
     @Produces("image/jpeg")
     @Access(Access.Level.USER)
     HttpResponse<byte[]> photo(HttpRequest<?> request, long id) throws IOException {
-        Path file = photos.find(id, User.of(request)::canSee).orElse(null);
-        if (file == null) return HttpResponse.notFound();
+        PhotoService.Photo photo = photos.find(id, User.of(request)::canSee).orElse(null);
+        if (photo == null) return HttpResponse.notFound();
+        Path file = photos.file(photo);
+        if (!Files.exists(file) && !uploads.fetch(id, file)) return HttpResponse.notFound();
         return HttpResponse.ok(Files.readAllBytes(file)).header(HttpHeaders.CACHE_CONTROL, "private, max-age=86400, immutable")
                 .header(HttpHeaders.VARY, "Cookie"); // Another user of the same browser must ask again.
     }

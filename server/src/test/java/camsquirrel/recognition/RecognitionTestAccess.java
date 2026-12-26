@@ -13,7 +13,11 @@ public final class RecognitionTestAccess {
         Set<Thing> detect(Path picture) throws IOException;
     }
 
+    public static void turnOff(RecognitionState state) {
+        state.off("There is no model.");
+    }
+
     public static void analyze(PhotoService photos, Database database, Detector detector) throws InterruptedException {
-        new RecognitionService(photos, new RecognitionSettings(database), detector::detect).analyze();
+        new RecognitionService(photos, new RecognitionSettings(database), new RecognitionState(), detector::detect).analyze();
     }
 }

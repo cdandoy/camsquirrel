@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentSkipListMap;
 /** The requests of S3 that CamSquirrel uses, without locks. The keys of the map start with the bucket. */
 public final class FakeS3 implements AutoCloseable {
     public final Map<String, byte[]> objects = new ConcurrentSkipListMap<>();
-    volatile String refusal;
+    public volatile String refusal;
     volatile String authorization;
     volatile String token;
     private final HttpServer server;

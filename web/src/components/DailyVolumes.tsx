@@ -71,7 +71,7 @@ function CostEstimate({ volumes, days, cost }: { volumes: DailyVolume[]; days: D
         ))}
       </dl>
       <p className="hint">
-        The average of {complete.length === 1 ? 'one complete day' : `${complete.length} complete days`}: the upload of the recordings, and their storage for {cost.retentionDays === 1 ? 'one day' : `${cost.retentionDays} days`}.
+        The average of {complete.length === 1 ? 'one complete day' : `${complete.length} complete days`}: the uploads, and their storage for {cost.retentionDays === 1 ? 'one day' : `${cost.retentionDays} days`}.
         The bill is lower until the store is that old. Prices of S3 Standard in {cost.region}, {PRICES_OF}, without taxes and downloads.
       </p>
     </>
@@ -79,7 +79,7 @@ function CostEstimate({ volumes, days, cost }: { volumes: DailyVolume[]; days: D
 }
 
 /** The days with recordings, the newest first: the total of all cameras, or one camera. */
-function VolumeTable({ days, cameras, dayCost, onClose }: { days: Day[]; cameras: { id: string; name: string }[]; dayCost?: (v: Volume) => number; onClose: () => void }) {
+function VolumeTable({ files, days, cameras, dayCost, onClose }: { files: string; days: Day[]; cameras: { id: string; name: string }[]; dayCost?: (v: Volume) => number; onClose: () => void }) {
   const [camera, setCamera] = useState<string>();
   const rows = days.toReversed().flatMap((d) => {
     const volumes = d.cameras.filter((v) => camera === undefined || v.cameraId === camera);
@@ -97,7 +97,7 @@ function VolumeTable({ days, cameras, dayCost, onClose }: { days: Day[]; cameras
       <div key={camera ?? ''} tabIndex={0} role="region" aria-label="Volume of each day" className="mt-3 h-96 max-h-[50vh] overflow-y-auto text-sm">
         {rows.length ? (
           <table className="w-full">
-            <thead className="sticky top-0 bg-panel text-left text-xs text-muted"><tr><th className="py-1 font-medium">Day</th><th className="py-1 text-right font-medium">Recordings</th><th className={`py-1 text-right font-medium ${dayCost ? '' : 'pr-3'}`}>Size</th>{dayCost && <th className="py-1 pr-3 text-right font-medium">Estimated cost</th>}</tr></thead>
+            <thead className="sticky top-0 bg-panel text-left text-xs text-muted"><tr><th className="py-1 font-medium">Day</th><th className="py-1 text-right font-medium">{files}</th><th className={`py-1 text-right font-medium ${dayCost ? '' : 'pr-3'}`}>Size</th>{dayCost && <th className="py-1 pr-3 text-right font-medium">Estimated cost</th>}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={isoDay(r.date)} className="border-t border-line">
@@ -181,7 +181,7 @@ export function DailyVolumes({ store }: { store: 'LOCAL' | 'REMOTE' }) {
         </div>
       )}
       <button type="button" className="btn mt-4" onClick={() => setTable(true)}>Show as a table</button>
-      {table && <VolumeTable days={days} cameras={tableCameras} dayCost={cost?.of} onClose={() => setTable(false)} />}
+      {table && <VolumeTable files={store === 'REMOTE' ? 'Recordings and photos' : 'Recordings'} days={days} cameras={tableCameras} dayCost={cost?.of} onClose={() => setTable(false)} />}
     </>
   );
 }

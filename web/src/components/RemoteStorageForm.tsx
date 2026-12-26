@@ -11,6 +11,7 @@ const inputOf = (s: RemoteStorage): RemoteStorageInput => ({
   enabled: s.enabled || s.bucket === '', endpoint: s.endpoint ?? '', region: s.region, bucket: s.bucket, prefix: s.prefix, accessKey: s.accessKey ?? '', secretKey: '', profile: s.profile ?? null, pathStyle: s.pathStyle, lock: s.lock,
 });
 
+const photos = (n: number) => `${n.toLocaleString()} photo${n === 1 ? '' : 's'}`;
 const recordings = (n: number) => `${n.toLocaleString()} recording${n === 1 ? '' : 's'}`;
 /** As the server compares them. */
 const place = (s: { endpoint?: string | null; bucket: string; prefix: string }) =>
@@ -39,7 +40,7 @@ export function RemoteStorageForm() {
   const set = (change: Partial<RemoteStorageInput>) => { setValue({ ...value, ...change }); setResult(undefined); };
   const changed = JSON.stringify(value) !== JSON.stringify(inputOf(saved));
   const moved = saved.bucket !== '' && place(value) !== place(saved);
-  const known = saved.stored + saved.waiting > 0;
+  const known = saved.stored + saved.waiting + saved.photos + saved.photosWaiting > 0;
 
   function save(event: FormEvent) {
     event.preventDefault();
@@ -127,8 +128,11 @@ export function RemoteStorageForm() {
 
       {(saved.enabled || known) && (
         <div className="mt-5 border-t border-line pt-4 text-sm">
-          <p>{recordings(saved.stored)} on S3{system?.remote && `, ${formatBytes(system.remote.recordingBytes)}`}</p>
-          {saved.enabled && <p className="mt-1 text-muted">{saved.waiting ? `${recordings(saved.waiting)} wait for their upload` : 'Everything is uploaded'}</p>}
+          <p>{recordings(saved.stored)}{saved.photos > 0 && ` and ${photos(saved.photos)}`} on S3{system?.remote && `, ${formatBytes(system.remote.recordingBytes)}`}</p>
+          {saved.enabled && <p className="mt-1 text-muted">{saved.waiting || saved.photosWaiting
+            ? `Waiting for the upload: ${[saved.waiting && recordings(saved.waiting), saved.photosWaiting && photos(saved.photosWaiting)].filter(Boolean).join(' and ')}`
+            : 'Nothing waits for its upload'}</p>}
+          {saved.enabled && saved.undecided > 0 && <p className="mt-1 text-muted">Waiting for the recognition of people: {recordings(saved.undecided)}</p>}
           {saved.enabled && saved.error && <p role="alert" className="mt-1 break-words text-red-300">The last upload failed: {saved.error}</p>}
         </div>
       )}

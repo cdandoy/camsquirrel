@@ -38,10 +38,10 @@ export function RecoveryPanel() {
         {recovery?.saved && <span className="text-emerald-300">You have copied the code.</span>}
       </div>
       {recovery?.saved === false && <p className="mt-3 text-sm text-amber-300">You have not copied the recovery code yet. If this computer is lost now, so are the recordings in the remote storage.</p>}
-      {state?.running && <p role="status" className="mt-3 text-sm text-muted">Restoring: {state.recordings.toLocaleString()} of {state.found.toLocaleString()}</p>}
+      {state?.running && <p role="status" className="mt-3 text-sm text-muted">Restoring: {(state.recordings + state.photos).toLocaleString()} of {state.found.toLocaleString()}</p>}
       {state?.done && (
         <p role="status" className="mt-3 text-sm text-emerald-300">
-          Restored: {state.recordings.toLocaleString()} new recordings, {state.cameras} new cameras. The cameras are off until you enter their passwords.
+          Restored: {state.recordings.toLocaleString()} new recordings, {state.photos.toLocaleString()} new photos, {state.cameras} new cameras. The cameras are off until you enter their passwords.
         </p>
       )}
       {(error ?? state?.error) && <p role="alert" className="mt-3 text-sm text-red-300">{error ?? state?.error}</p>}
