@@ -12,6 +12,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CAMSQUIRREL_DOWNLOADS: ../.downloads # From server/
+
 concurrency:
   # A push does not stop an installer that was started by hand.
   group: build-${{ github.event_name }}-${{ github.ref }}
@@ -33,6 +36,13 @@ jobs:
           distribution: corretto
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
+      # The model, FFmpeg and other files of server/build.gradle, which checks their checksums. Their servers fail sometimes.
+      - uses: actions/cache@v6
+        with:
+          path: .downloads
+          key: downloads-${{ runner.os }}-test-${{ hashFiles('server/build.gradle') }}
+          restore-keys: |
+            downloads-${{ runner.os }}-test-
       # On Windows, Gradle downloads it.
       - name: Install FFmpeg
         if: runner.os == 'Linux'
@@ -71,6 +81,14 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - uses: gradle/actions/setup-gradle@v6
+      # The model, FFmpeg and other files of server/build.gradle, which checks their checksums. Their servers fail sometimes.
+      - uses: actions/cache@v6
+        with:
+          path: .downloads
+          key: downloads-${{ runner.os }}-installer-${{ hashFiles('server/build.gradle') }}
+          restore-keys: |
+            downloads-${{ runner.os }}-installer-
+            downloads-${{ runner.os }}-test-
       - name: Build the installer
         working-directory: server
         shell: bash

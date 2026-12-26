@@ -1,3 +1,5 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 plugins {
@@ -79,6 +81,37 @@ def sha256Of = { File file ->
     digest.digest().encodeHex().toString()
 }
 
+// All worktrees share the downloads. The build on GitHub keeps them for the next time.
+def downloadCache = file(System.getenv("CAMSQUIRREL_DOWNLOADS") ?: new File(gradle.gradleUserHomeDir, "camsquirrel-downloads"))
+
+// The file with this checksum: an earlier download, or a new one.
+def fetch = { String url, String sha256 ->
+    def known = new File(downloadCache, sha256)
+    if (known.exists() && sha256Of(known) == sha256) return known
+    downloadCache.mkdirs()
+    def part = File.createTempFile("part-", null, downloadCache) // Another build can load the same file now.
+    try {
+        def attempt = 1
+        while (attempt > 0) {
+            try {
+                new URI(url).toURL().newInputStream([connectTimeout: 30_000, readTimeout: 60_000]).withCloseable { input -> part.withOutputStream { it << input } }
+                attempt = 0
+            } catch (IOException e) {
+                if (attempt == 4) throw e
+                logger.lifecycle("Download failed, trying again: ${e.message}")
+                Thread.sleep(attempt * 5000L)
+                attempt++
+            }
+        }
+        def actual = sha256Of(part)
+        if (actual != sha256) throw new GradleException("Checksum mismatch for $url: $actual")
+        Files.move(part.toPath(), known.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        part.delete()
+    }
+    known
+}
+
 tasks.register("downloadMediamtx") {
     description = "Downloads MediaMTX for this computer and verifies its checksum."
     def build = mediamtxBuilds["${os}_${arch}".toString()]
@@ -87,19 +120,12 @@ tasks.register("downloadMediamtx") {
     doLast {
         if (build == null) throw new GradleException("No MediaMTX build for ${os}_${arch}")
         def (ext, sha256) = build
-        def archive = new File(dir, "mediamtx.$ext")
         dir.mkdirs()
         def url = "https://github.com/bluenviron/mediamtx/releases/download/v$mediamtxVersion/mediamtx_v${mediamtxVersion}_${os}_${arch}.$ext"
-        new URI(url).toURL().withInputStream { input -> archive.withOutputStream { it << input } }
-        def actual = sha256Of(archive)
-        if (actual != sha256) {
-            archive.delete()
-            throw new GradleException("Checksum mismatch for $url: $actual")
-        }
+        def archive = fetch(url.toString(), sha256)
         ant.invokeMethod(ext == "zip" ? "unzip" : "untar",
                 ext == "zip" ? [src: archive, dest: dir] : [src: archive, dest: dir, compression: "gzip"])
         mediamtxBinary.setExecutable(true)
-        archive.delete()
     }
 }
 
@@ -118,13 +144,7 @@ tasks.register("downloadYolox") {
     doLast {
         dir.mkdirs()
         yoloxFiles.each { name, source ->
-            def target = new File(dir, name)
-            new URI(source[0]).toURL().withInputStream { input -> target.withOutputStream { it << input } }
-            def actual = sha256Of(target)
-            if (actual != source[1]) {
-                target.delete()
-                throw new GradleException("Checksum mismatch for ${source[0]}: $actual")
-            }
+            Files.copy(fetch(source[0], source[1]).toPath(), new File(dir, name).toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
 }
@@ -140,13 +160,7 @@ tasks.register("downloadFfmpeg") {
     outputs.files(ffmpegBinary, new File(ffmpegDir, "LICENSE.txt"))
     doLast {
         ffmpegDir.mkdirs()
-        def archive = new File(ffmpegDir, "ffmpeg.zip")
-        new URI(ffmpegSource[0]).toURL().withInputStream { input -> archive.withOutputStream { it << input } }
-        def actual = sha256Of(archive)
-        if (actual != ffmpegSource[1]) {
-            archive.delete()
-            throw new GradleException("Checksum mismatch for ${ffmpegSource[0]}: $actual")
-        }
+        def archive = fetch(ffmpegSource[0], ffmpegSource[1])
         copy {
             from(zipTree(archive)) {
                 include("*/bin/ffmpeg.exe", "*/LICENSE.txt")
@@ -155,7 +169,6 @@ tasks.register("downloadFfmpeg") {
             }
             into(ffmpegDir)
         }
-        archive.delete()
     }
 }
 
@@ -209,13 +222,7 @@ tasks.register("downloadInstallerTools") {
     doLast {
         dir.mkdirs()
         installerDownloads.each { name, source ->
-            def target = new File(dir, name)
-            new URI(source[0]).toURL().withInputStream { input -> target.withOutputStream { it << input } }
-            def actual = sha256Of(target)
-            if (actual != source[1]) {
-                target.delete()
-                throw new GradleException("Checksum mismatch for ${source[0]}: $actual")
-            }
+            Files.copy(fetch(source[0], source[1]).toPath(), new File(dir, name).toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
 }
