@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { completeJoin, joinState, scanJoin, type Join } from '../api';
-import { EntryForm, EntryPage, NameField, NewPasswordField, text } from '../components/EntryPage';
+import { confirmedPassword, EntryForm, EntryPage, NameField, NewPasswordField, text } from '../components/EntryPage';
 import { message } from '../format';
 import { appUrl, hasApp } from '../qr';
 
@@ -69,18 +69,18 @@ export function JoinPage() {
       </EntryPage>
     );
   }
-  const submit = (d: FormData) => completeJoin(claim, join.kind === 'NEW_USER' ? text(d, 'name') : null, text(d, 'password')).then(setJoin);
+  const submit = async (d: FormData) => setJoin(await completeJoin(claim, join.kind === 'NEW_USER' ? text(d, 'name') : null, confirmedPassword(d)));
   return join.kind === 'NEW_USER' ? (
     <EntryPage title="Welcome to CamSquirrel">
       <EntryForm button="Continue" onSubmit={submit}>
         <p className="text-muted">Choose the name and the password that you use to sign in.</p>
         <NameField />
-        <NewPasswordField />
+        <NewPasswordField confirm="Confirm password" />
       </EntryForm>
     </EntryPage>
   ) : (
     <EntryPage title={`Hello, ${join.name}`}>
-      <EntryForm button="Set the password" onSubmit={submit}><NewPasswordField label="New password" autoFocus /></EntryForm>
+      <EntryForm button="Set the password" onSubmit={submit}><NewPasswordField label="New password" confirm="Confirm new password" autoFocus /></EntryForm>
     </EntryPage>
   );
 }

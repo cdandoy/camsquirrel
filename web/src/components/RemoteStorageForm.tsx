@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { getRemoteStorage, setRemoteStorage, type RemoteStorage, type RemoteStorageInput } from '../api';
 import { formatBytes, message } from '../format';
 import { useStatus } from '../status';
+import { PasswordInput } from './PasswordInput';
 import { Switch } from './Switch';
 
 const REFRESH_MS = 5000;
@@ -51,7 +52,7 @@ export function RemoteStorageForm() {
       (e) => setResult({ ok: false, text: message(e) })).finally(() => setBusy(false));
   }
 
-  const field = (name: 'endpoint' | 'region' | 'bucket' | 'prefix' | 'accessKey' | 'secretKey', label: string, hint: string, more: object = {}) => (
+  const field = (name: 'endpoint' | 'region' | 'bucket' | 'prefix' | 'accessKey', label: string, hint: string, more: object = {}) => (
     <label className="text-sm">{label}
       <input className="input mt-1" value={value[name]} onChange={(e) => set({ [name]: e.target.value })} autoComplete="off" spellCheck={false} {...more} />
       <p className="hint">{hint}</p>
@@ -88,7 +89,12 @@ export function RemoteStorageForm() {
         )}
         {value.profile === null && <span className="hidden sm:block" />}
         {value.profile === null && field('accessKey', 'Access key', 'It needs to read, write and delete in the bucket.', { required: true })}
-        {value.profile === null && field('secretKey', 'Secret key', saved.hasSecretKey ? 'Empty: the stored key stays.' : 'It is stored encrypted.', { type: 'password', autoComplete: 'new-password' })}
+        {value.profile === null && (
+          <label className="text-sm">Secret key
+            <PasswordInput value={value.secretKey} onChange={(e) => set({ secretKey: e.target.value })} autoComplete="new-password" />
+            <p className="hint">{saved.hasSecretKey ? 'Empty: the stored key stays.' : 'It is stored encrypted.'}</p>
+          </label>
+        )}
       </div>
       <label className="mt-5 flex items-center gap-2 text-sm">
         <input type="checkbox" className="accent-accent" checked={value.pathStyle} onChange={(e) => set({ pathStyle: e.target.checked })} />

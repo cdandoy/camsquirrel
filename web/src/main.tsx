@@ -4,7 +4,6 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-rou
 import { AuthProvider, useAuth } from './auth';
 import { Layout } from './components/Layout';
 import { UnlockDialog } from './components/Unlock';
-import { AccountPage } from './pages/AccountPage';
 import { CameraPage } from './pages/CameraPage';
 import { CamerasPage } from './pages/CamerasPage';
 import { DevicePage } from './pages/DevicePage';
@@ -38,10 +37,10 @@ const router = createBrowserRouter([
             { path: 'cameras/:id/:tab?', element: <CameraPage /> },
             { path: 'welcome/:choice?', element: <WelcomePage /> },
             { path: 'users', element: <Navigate to="/settings/users" replace /> },
-            { path: 'settings/:tab?', element: <SettingsPage /> },
           ],
         },
-        { path: 'account/:tab?', element: <AccountPage /> },
+        { path: 'settings/:tab?', element: <SettingsPage /> },
+        { path: 'account/:tab?', element: <Navigate to="/settings" replace /> },
         { path: '*', element: <p>This page does not exist.</p> },
       ],
     }],

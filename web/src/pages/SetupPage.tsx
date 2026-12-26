@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createFirstUser, requestCode } from '../api';
-import { CodeField, EntryForm, EntryPage, NameField, NewPasswordField, text } from '../components/EntryPage';
+import { CodeField, confirmedPassword, EntryForm, EntryPage, NameField, NewPasswordField, text } from '../components/EntryPage';
 
 /** There is no user yet. */
 export function SetupPage({ needsCode, onDone }: { needsCode: boolean; onDone: () => Promise<void> }) {
@@ -13,11 +13,11 @@ export function SetupPage({ needsCode, onDone }: { needsCode: boolean; onDone: (
           <p className="text-muted">From this device, you need a code. It shows that the server is yours. CamSquirrel writes it to a file of the server.</p>
         </EntryForm>
       ) : (
-        <EntryForm key="create" button="Create the account" onSubmit={(d) => createFirstUser(text(d, 'name'), text(d, 'password'), text(d, 'code') || null).then(onDone)}>
+        <EntryForm key="create" button="Create the account" onSubmit={async (d) => { await createFirstUser(text(d, 'name'), confirmedPassword(d), text(d, 'code') || null); await onDone(); }}>
           <p className="text-muted">Create the first account. It is an administrator, and can add the other users.</p>
           {needsCode && <CodeField />}
           <NameField />
-          <NewPasswordField />
+          <NewPasswordField confirm="Confirm password" />
         </EntryForm>
       )}
     </EntryPage>

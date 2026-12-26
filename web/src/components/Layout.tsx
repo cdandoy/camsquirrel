@@ -1,4 +1,4 @@
-import { Activity, CircleUser, LayoutGrid, PanelLeftClose, PanelLeftOpen, Settings, Video, type LucideIcon } from 'lucide-react';
+import { Activity, LayoutGrid, PanelLeftClose, PanelLeftOpen, Settings, Video, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useAuth } from '../auth';
@@ -39,8 +39,7 @@ export function Layout() {
         <NavItem to="/motion" icon={Activity} label="Motion" />
         {admin && <NavItem to="/cameras" icon={Video} label="Cameras" />}
         <div className="hidden grow sm:block" />
-        {admin && <NavItem to="/settings" icon={Settings} label="Settings" />}
-        <NavItem to="/account" icon={CircleUser} label="Account" />
+        <NavItem to="/settings" icon={Settings} label="Settings" />
         <button type="button" onClick={collapse} aria-expanded={!collapsed} title={collapsed ? 'Show the names' : 'Show only the icons'}
           className="hidden items-center gap-3 overflow-hidden rounded-lg px-3 py-2.5 text-sm font-medium text-muted transition hover:bg-raised hover:text-slate-100 lg:flex">
           <Toggle className="size-5 shrink-0" aria-hidden /><span className={name}>{collapsed ? 'Expand' : 'Collapse'}</span>

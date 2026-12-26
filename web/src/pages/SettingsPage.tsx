@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { getLiveSettings, getRecognition, getRetention, setLiveSettings, setRecognition, setRetention, type Corner, type Retention } from '../api';
+import { useAuth } from '../auth';
 import { DailyVolumes } from '../components/DailyVolumes';
+import { Profile } from '../components/Profile';
 import { RecoveryPanel } from '../components/Recovery';
 import { RemoteStorageForm } from '../components/RemoteStorageForm';
 import { Tabs } from '../components/Tabs';
@@ -134,7 +136,8 @@ function StorageInfo() {
 }
 
 const tabs = [
-  { id: '', label: 'Recordings' },
+  { id: '', label: 'Profile' },
+  { id: 'recordings', label: 'Recordings' },
   { id: 'remote', label: 'Remote storage' },
   { id: 'motion', label: 'Motion' },
   { id: 'live', label: 'Live view' },
@@ -151,13 +154,10 @@ function Columns({ children, side }: { children: ReactNode; side: ReactNode }) {
   );
 }
 
-export function SettingsPage() {
-  const { tab = '' } = useParams();
+function AdminTab({ tab }: { tab: string }) {
   return (
-    <div className={`space-y-4 ${tab === '' || tab === 'remote' ? 'max-w-7xl' : 'max-w-4xl'}`}>
-      <h1 className="text-xl font-semibold">Settings</h1>
-      <Tabs label="Settings" base="/settings" tabs={tabs} />
-      {tab === '' && (
+    <>
+      {tab === 'recordings' && (
         <Columns side={
           <Section title="Local disk" description="The folder is set in the configuration file of the server.">
             <StorageInfo />
@@ -199,6 +199,19 @@ export function SettingsPage() {
         </Section>
       )}
       {tab === 'users' && <UserList />}
+    </>
+  );
+}
+
+/** Everybody has a profile. The other tabs are for administrators: the server refuses the requests of the others anyway. */
+export function SettingsPage() {
+  const { tab = '' } = useParams();
+  const { admin } = useAuth().user;
+  return (
+    <div className={`space-y-4 ${tab === 'recordings' || tab === 'remote' ? 'max-w-7xl' : 'max-w-4xl'}`}>
+      <h1 className="text-xl font-semibold">Settings</h1>
+      <Tabs label="Settings" base="/settings" tabs={admin ? tabs : tabs.slice(0, 1)} />
+      {tab === '' ? <Profile /> : admin ? <AdminTab tab={tab} /> : <p className="text-sm text-muted">Only an administrator can open this page.</p>}
     </div>
   );
 }

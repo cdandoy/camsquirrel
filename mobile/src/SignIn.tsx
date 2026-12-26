@@ -44,7 +44,7 @@ export function SignIn({ server, onSignedIn, onScan }: { server: string; onSigne
           <MaterialCommunityIcons name="qrcode-scan" size={20} color={colors.onAccent} />
           <Text style={shared.buttonText}>Scan QR code</Text>
         </Pressable>
-        <Text style={[shared.muted, styles.hint]}>On the web page of CamSquirrel: Account, “Sign in on a mobile device”.</Text>
+        <Text style={[shared.muted, styles.hint]}>On the web page of CamSquirrel: Settings, Profile, “Show QR code”.</Text>
         <Text style={[shared.muted, styles.or]}>or with your password</Text>
         <Field label="Server" value={address} onChangeText={setAddress} placeholder="192.168.1.10" keyboardType="url" autoComplete="off" />
         <Field label="Name" value={name} onChangeText={setName} autoComplete="username" />

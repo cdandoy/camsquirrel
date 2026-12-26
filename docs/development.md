@@ -9,7 +9,7 @@ How CamSquirrel works, how to build it and how to configure it. For an overview,
 - An administrator adds others on the page Settings, tab **Users**: by hand, or with a QR code. The new user scans it,
   with the app or the camera of the phone, and chooses a name and a password. The administrator chooses what the new
   user can see.
-- **Your own phone:** on the page Account, "Sign in on a mobile device" asks for your password and shows a QR code. "Scan QR
+- **Your own phone:** on the page Settings, tab **Profile**, "Show QR code" asks for your password and shows a QR code. "Scan QR
   code" in the app then signs the phone in as you. The code works one time, for 2 minutes.
 - After each wrong password there is a pause (1 s, 3 s, 9 s, 27 s). The fifth one locks the account. An
   administrator unlocks it there; a new password also unlocks it.

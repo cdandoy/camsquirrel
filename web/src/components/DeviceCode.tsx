@@ -1,14 +1,14 @@
-import { Smartphone } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState } from 'react';
 import { cancelDeviceCode, createDeviceCode, getDeviceCode, type Invite } from '../api';
 import { useAuth } from '../auth';
 import { message } from '../format';
 import { codeUrl } from '../qr';
+import { ActionRow } from './ActionRow';
 import { Dialog } from './Dialog';
 
 /** Shows a QR code that signs the mobile app in as this person. */
-export function DeviceCodeButton() {
+export function DeviceCodeRow() {
   const { user, reload } = useAuth();
   const [code, setCode] = useState<Invite>();
   const [device, setDevice] = useState<string>();
@@ -33,16 +33,15 @@ export function DeviceCodeButton() {
 
   const url = code && codeUrl('device', code);
   return (
-    <>
-      <button type="button" className="btn" onClick={show}><Smartphone className="size-4" />Sign in on a mobile device</button>
-      {error && !code && <p role="alert" className="w-full text-red-300">{error}</p>}
+    <ActionRow title="Mobile device" description="Sign in to the CamSquirrel app on your phone, with a QR code." error={code ? undefined : error}>
+      <button type="button" className="btn" onClick={show}>Show QR code</button>
       {url && (
         <Dialog title="Sign in on a mobile device" onClose={close}>
           <div className="text-sm">
             {device ? (
               <>
                 <p role="status"><strong>{device}</strong> is now signed in as {user.name}.</p>
-                <p className="mt-2 text-muted">Not your device? Use “Sign out all other devices” on this page.</p>
+                <p className="mt-2 text-muted">Not your device? Use “Sign out others” on this page.</p>
               </>
             ) : error ? <p role="alert" className="text-red-300">{error}</p> : (
               <div className="text-center">
@@ -58,6 +57,6 @@ export function DeviceCodeButton() {
           </div>
         </Dialog>
       )}
-    </>
+    </ActionRow>
   );
 }

@@ -4,6 +4,7 @@ import { lock, setAskPassword, unlock } from '../api';
 import { useAuth } from '../auth';
 import { Dialog } from './Dialog';
 import { EntryForm, text } from './EntryPage';
+import { PasswordInput } from './PasswordInput';
 
 /** Asks an administrator for the password when the server refuses a change without it. */
 export function UnlockDialog() {
@@ -24,7 +25,7 @@ export function UnlockDialog() {
       <p className="mb-4 text-sm text-muted">This needs your password. This browser then does not ask again for 60 minutes.</p>
       <EntryForm button="Continue" onSubmit={async (data) => { await unlock(text(data, 'password')); reload(); close(true); }}>
         <label className="block text-sm">Your password
-          <input name="password" type="password" required autoComplete="current-password" className="input mt-1" />
+          <PasswordInput name="password" required autoComplete="current-password" />
         </label>
       </EntryForm>
     </Dialog>

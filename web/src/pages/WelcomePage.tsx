@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { editCamera, type Camera } from '../api';
 import { CameraStateBadge } from '../components/CameraStateBadge';
+import { PasswordInput } from '../components/PasswordInput';
 import { RestoreForm, useRecovery } from '../components/Recovery';
 import { RemoteStorageForm } from '../components/RemoteStorageForm';
 import { message } from '../format';
@@ -99,7 +100,7 @@ function CameraLogin({ camera: c, onSaved }: { camera: Camera; onSaved: () => vo
         </div>
         <CameraStateBadge state={c.state} />
         {known && c.username && (
-          <input name="password" type="password" required aria-label={`Password of ${c.name}`} placeholder={`Password of ${c.username}`} autoComplete="new-password" className="input w-56" />
+          <PasswordInput name="password" required aria-label={`Password of ${c.name}`} placeholder={`Password of ${c.username}`} autoComplete="new-password" className="w-56" />
         )}
         {known && <button type="submit" className="btn" disabled={busy}>Connect</button>}
       </form>

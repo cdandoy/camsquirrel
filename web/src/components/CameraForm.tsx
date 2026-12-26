@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { addCamera, editCamera, testCamera, type Camera, type CameraInput, type RecordMode, type Sensitivity } from '../api';
 import { message } from '../format';
+import { PasswordInput } from './PasswordInput';
 
 /** Adds a camera, or edits the given one. `onClose`: only in a dialog. */
 export function CameraForm({ camera, onClose, onSaved }: { camera?: Camera; onClose?: () => void; onSaved: () => void }) {
@@ -59,7 +60,7 @@ export function CameraForm({ camera, onClose, onSaved }: { camera?: Camera; onCl
       await (camera ? editCamera(camera.id, input) : addCamera(input));
       setSaved(true);
       // The next save keeps the password that is now stored.
-      form.current?.querySelectorAll<HTMLInputElement>('input[type=password]').forEach((i) => { i.value = ''; });
+      form.current!.querySelector<HTMLInputElement>('input[name=password]')!.value = '';
       onSaved();
     } catch (e) {
       setError(message(e));
@@ -86,7 +87,7 @@ export function CameraForm({ camera, onClose, onSaved }: { camera?: Camera; onCl
         <input name="username" defaultValue={camera?.username ?? ''} className="input mt-1" autoComplete="off" />
       </label>
       <label className="col-span-3 sm:col-span-2">Password
-        <input name="password" type="password" className="input mt-1" autoComplete="new-password"
+        <PasswordInput name="password" autoComplete="new-password"
           placeholder={camera?.hasPassword ? 'Unchanged' : ''} />
       </label>
       <p className="hint col-span-3 -mt-3">This is the login of the camera itself, not of your Tapo account.</p>
