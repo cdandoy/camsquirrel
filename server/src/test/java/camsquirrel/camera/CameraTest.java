@@ -41,7 +41,7 @@ class CameraTest {
     }
 
     private CameraRepository repository(CameraConfig... configured) throws IOException {
-        return new CameraRepository(database, new SecretBox(dir.toString()), List.of(configured), false, 8486);
+        return new CameraRepository(database, new SecretBox(dir.toString()), List.of(configured), false, 1, 8486);
     }
 
     @Test
@@ -61,12 +61,18 @@ class CameraTest {
     }
 
     @Test
-    void addsTheSimulatedCameraOnlyWithTheOption() throws IOException {
+    void addsTheSimulatedCamerasOnlyWithTheOption() throws IOException {
         assertTrue(repository().all().isEmpty());
-        Camera camera = new CameraRepository(database, new SecretBox(dir.toString()), List.of(), true, 3107).all().getFirst();
-        assertEquals(Camera.SIMULATED, camera.id());
-        assertEquals(3107, camera.port());
-        assertTrue(camera.readOnly());
+        List<Camera> cameras = simulated(3);
+        assertEquals(List.of("simulated", "simulated2", "simulated3"), cameras.stream().map(Camera::id).toList());
+        assertEquals(List.of("/stream1", "/stream2", "/stream3"), cameras.stream().map(Camera::path).toList());
+        assertTrue(cameras.stream().allMatch(c -> c.port() == 3107 && c.readOnly()));
+        assertEquals(cameras.subList(0, 2), simulated(2));
+        assertThrows(IllegalArgumentException.class, () -> simulated(4));
+    }
+
+    private List<Camera> simulated(int count) throws IOException {
+        return new CameraRepository(database, new SecretBox(dir.toString()), List.of(), true, count, 3107).all();
     }
 
     @Test

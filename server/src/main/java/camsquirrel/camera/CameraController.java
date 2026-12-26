@@ -227,7 +227,7 @@ class CameraController {
     private String freeId(@Nullable String name) {
         String base = slug(name == null ? "" : name);
         String id = base;
-        for (int i = 2; id.equals(Camera.SIMULATED) || repository.isUsed(id); i++) id = base + "-" + i;
+        for (int i = 2; Camera.isSimulated(id) || repository.isUsed(id); i++) id = base + "-" + i;
         return id;
     }
 

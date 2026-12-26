@@ -5,7 +5,6 @@ import camsquirrel.SecretBox;
 import camsquirrel.motion.Sensitivity;
 import io.micronaut.context.annotation.Value;
 import jakarta.inject.Singleton;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,21 +13,28 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 @Singleton
 public class CameraRepository {
     private static final Logger LOG = LoggerFactory.getLogger(CameraRepository.class);
     private final Database database;
     private final SecretBox secrets;
-    private final @Nullable Camera simulated;
+    private final List<Camera> simulated;
 
     CameraRepository(Database database, SecretBox secrets, List<CameraConfig> configured,
                      @Value("${camsquirrel.simulated-camera:false}") boolean simulated,
+                     @Value("${camsquirrel.simulated-camera-count:1}") int simulatedCount,
                      @Value("${camsquirrel.simulated-camera-port:8486}") int simulatedPort) {
         this.database = database;
         this.secrets = secrets;
-        this.simulated = !simulated ? null : new Camera(Camera.SIMULATED, "Simulated camera", "127.0.0.1", simulatedPort, "/stream1",
-                null, null, true, null, Sensitivity.MEDIUM, Camera.RecordMode.MOTION, true, true);
+        if (simulatedCount < 1 || simulatedCount > Camera.SIMULATED.size()) {
+            throw new IllegalArgumentException("camsquirrel.simulated-camera-count must be from 1 to " + Camera.SIMULATED.size());
+        }
+        this.simulated = !simulated ? List.of() : IntStream.rangeClosed(1, simulatedCount)
+                .mapToObj(i -> new Camera(Camera.SIMULATED.get(i - 1), "Simulated camera " + i, "127.0.0.1", simulatedPort, "/stream" + i,
+                        null, null, true, null, Sensitivity.MEDIUM, Camera.RecordMode.MOTION, true, true))
+                .toList();
         for (CameraConfig config : configured) importOnce(config.toCamera());
     }
 
@@ -42,7 +48,7 @@ public class CameraRepository {
 
     public List<Camera> all() {
         List<Camera> cameras = new ArrayList<>(database.query(this::map, "SELECT * FROM camera ORDER BY position, name COLLATE NOCASE, id"));
-        if (simulated != null) cameras.add(simulated);
+        cameras.addAll(simulated);
         return cameras;
     }
 

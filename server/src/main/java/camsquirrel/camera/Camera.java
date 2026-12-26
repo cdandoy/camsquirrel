@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * The id never changes: it is also the MediaMTX path and the folder name of the recordings.
@@ -17,11 +18,16 @@ public record Camera(String id, String name, String host, int port, String path,
                      @Nullable String motionPath, Sensitivity sensitivity, RecordMode recordMode, boolean recordSound, boolean record) {
     public enum RecordMode { ALL, MOTION }
 
-    public static final String SIMULATED = "simulated";
+    /** The streams /stream1, /stream2 ... of compose.yaml. Not "simulated-2": a camera of the user can have that id. */
+    static final List<String> SIMULATED = List.of("simulated", "simulated2", "simulated3");
+
+    public static boolean isSimulated(String id) {
+        return SIMULATED.contains(id);
+    }
 
     /** Comes from the configuration and not from the database, so it cannot be edited. */
     public boolean readOnly() {
-        return id.equals(SIMULATED);
+        return isSimulated(id);
     }
 
     public Camera withSwitches(boolean enabled, boolean record, boolean recordSound) {

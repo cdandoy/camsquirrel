@@ -83,7 +83,7 @@ function useOrder(onError: (message?: string) => void) {
   const [order, setOrder] = useState<string[]>();
   const place = (c: Camera) => { const i = order?.indexOf(c.id) ?? 0; return i < 0 ? Infinity : i; };
   const rows = order && cameras ? [...cameras].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b))) : cameras ?? [];
-  // The simulated camera is not in the database, and always the last one.
+  // The simulated cameras are not in the database, and always the last ones.
   const ids = rows.filter((c) => !c.readOnly).map((c) => c.id);
 
   async function move(from: number, to: number) {

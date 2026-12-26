@@ -106,7 +106,7 @@ public class RestoreService {
             synchronized (backups) {
                 if (backup != null) {
                     for (CameraBackup.Saved c : backup.cameras()) {
-                        if (!removed.contains(c.id()) && !c.id().equals(Camera.SIMULATED) && known.add(c.id())) backups.restore(c);
+                        if (!removed.contains(c.id()) && !Camera.isSimulated(c.id()) && known.add(c.id())) backups.restore(c);
                     }
                 }
                 // From now on, the recordings can be played.
@@ -118,7 +118,7 @@ public class RestoreService {
                 List<SegmentRepository.Restored> batch = new ArrayList<>();
                 for (SegmentStore.Item item : found.subList(i, Math.min(found.size(), i + 1000))) {
                     RemoteName name = RemoteName.parse(RemoteName.inFolder(item.key())).orElse(null);
-                    if (name == null || removed.contains(name.cameraId()) || name.cameraId().equals(Camera.SIMULATED)) continue;
+                    if (name == null || removed.contains(name.cameraId()) || Camera.isSimulated(name.cameraId())) continue;
                     if (known.add(name.cameraId())) {
                         // It was removed there, or the settings are missing.
                         cameras.insert(new Camera(name.cameraId(), name.cameraId(), "unknown", 554, "/stream1", null, null, false, null,

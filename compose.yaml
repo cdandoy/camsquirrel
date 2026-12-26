@@ -1,4 +1,4 @@
-# Development services: an S3 test store and a simulated RTSP camera.
+# Development services: an S3 test store and up to 3 simulated RTSP cameras.
 # A file .env changes the name, the ports and the profile, see .env.example.
 name: camsquirrel
 services:
@@ -11,18 +11,33 @@ services:
       ROOT_SECRET_KEY: camsquirrel-dev-secret
     ports: ["127.0.0.1:${CAMSQUIRREL_S3_PORT:-8485}:7070"]
     volumes: ["s3:/data"]
+  # Three cameras with different pictures and sounds, /stream1 to /stream3. A stream runs only while somebody reads it.
   # Only with "camsquirrel.simulated-camera: true": docker compose --profile simulated up -d
   camera:
     profiles: [simulated]
     image: bluenviron/mediamtx:1.23.0-ffmpeg
     environment:
-      MTX_PATHS_STREAM1_RUNONINITRESTART: "yes"
-      MTX_PATHS_STREAM1_RUNONINIT: >-
+      MTX_PATHS_STREAM1_RUNONDEMANDRESTART: "yes"
+      MTX_PATHS_STREAM1_RUNONDEMAND: >-
         ffmpeg -nostdin -loglevel warning -re
         -f lavfi -i testsrc2=size=1280x720:rate=15
         -f lavfi -i sine=frequency=440:sample_rate=8000
         -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -pix_fmt yuv420p -g 30 -b:v 1000k
         -c:a pcm_alaw -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/stream1
+      MTX_PATHS_STREAM2_RUNONDEMANDRESTART: "yes"
+      MTX_PATHS_STREAM2_RUNONDEMAND: >-
+        ffmpeg -nostdin -loglevel warning -re
+        -f lavfi -i testsrc=size=1280x720:rate=15
+        -f lavfi -i sine=frequency=550:sample_rate=8000
+        -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -pix_fmt yuv420p -g 30 -b:v 1000k
+        -c:a pcm_alaw -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/stream2
+      MTX_PATHS_STREAM3_RUNONDEMANDRESTART: "yes"
+      MTX_PATHS_STREAM3_RUNONDEMAND: >-
+        ffmpeg -nostdin -loglevel warning -re
+        -f lavfi -i testsrc2=size=1280x720:rate=15,negate
+        -f lavfi -i sine=frequency=660:sample_rate=8000
+        -c:v libx264 -preset veryfast -tune zerolatency -profile:v main -pix_fmt yuv420p -g 30 -b:v 1000k
+        -c:a pcm_alaw -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/stream3
     ports: ["127.0.0.1:${CAMSQUIRREL_SIMULATED_CAMERA_PORT:-8486}:8554"]
 volumes:
   s3:

@@ -190,16 +190,17 @@ in compliance mode until the end of its retention: nobody can delete it earlier,
   `s3:ListBucketVersions` and `s3:DeleteObjectVersion`. Without them, add a lifecycle rule to the bucket that expires the objects and their old versions.
 - A longer retention does not change the locks of older recordings. A shorter one cannot.
 
-## Simulated camera
+## Simulated cameras
 
-Without a real camera, add this to `camsquirrel.local.yml`. It records about 12 GB per day.
+Without a real camera, add this to `camsquirrel.local.yml`. `simulated-camera-count` is from 1 (the default) to 3. Each camera records about 12 GB per day.
 
 ```yaml
 camsquirrel:
   simulated-camera: true
+  simulated-camera-count: 2
 ```
 
-Then start its container with `docker compose --profile simulated up -d`.
+Then start their container with `docker compose --profile simulated up -d`.
 
 ## Settings
 

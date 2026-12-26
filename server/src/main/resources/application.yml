@@ -24,8 +24,9 @@ flyway:
 camsquirrel:
   # The default is the folder for the data of the user on this system, see DataDirectory:
   # data-dir: /path/to/the/data
-  # Adds the camera of compose.yaml (profile "simulated"). It records about 12 GB per day.
+  # Adds cameras of compose.yaml (profile "simulated"), from 1 to 3. Each records about 12 GB per day.
   simulated-camera: false
+  simulated-camera-count: 1
   recording:
     segment-duration: 10s
     full-retention: 1h
