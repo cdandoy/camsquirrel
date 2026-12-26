@@ -1,1 +1,5 @@
 nodeLinker: hoisted
+
+# Security fix for @expo/fingerprint, which still asks for version 10. Remove it when Expo uses 11.
+overrides:
+  "minimatch@^10.2.6": ^11.0.8
