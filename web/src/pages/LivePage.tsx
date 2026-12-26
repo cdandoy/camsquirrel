@@ -197,7 +197,7 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
         {shown.length > 0 && <button type="button" className="btn" title="Only the cameras, on the full screen (F)" onClick={() => enterFull()}><Maximize className="size-4" />Full screen</button>}
       </div>
       <div ref={full.element} data-full={full.on || undefined}
-        className={`group/live ${full.on ? `fixed inset-0 z-50 flex flex-col bg-black ${bare && !clock && full.native ? 'cursor-none' : ''} has-data-[shown=false]:cursor-none` : ''}`}>
+        className={`group/live ${full.on ? 'fixed inset-0 z-50 flex flex-col bg-black' : ''}`}>
         {clock && !single && <PlaybackBar key={clock.id} clock={clock} latest={latestPlayable} fullScreen={full.on} back={fromMotion ? 'Back to Motion' : 'Back to live'} onBack={leavePlayback} />}
         {shown.length === 0
           ? <div className="panel p-10 text-center text-muted">No camera is on. {admin && <Link to="/cameras" className="text-accent hover:underline">Add a camera</Link>}</div>

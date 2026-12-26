@@ -252,7 +252,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
   const label = drag ?? pointed;
   const button = 'btn bg-black/50 disabled:opacity-40';
   return (
-    <div data-shown={shown} className={`absolute inset-0 z-10 flex flex-col justify-between text-sm transition-opacity duration-200 motion-reduce:transition-none ${shown ? '' : 'pointer-events-none cursor-none opacity-0'}`}>
+    <div data-shown={shown} className={`absolute inset-0 z-10 flex flex-col justify-between text-sm transition-opacity duration-200 motion-reduce:transition-none ${shown ? '' : 'pointer-events-none opacity-0'}`}>
       <header className="flex items-center gap-3 bg-linear-to-b from-black/80 p-3 pb-10">
         <h2 className="min-w-0 truncate text-base font-semibold drop-shadow">{camera.name}</h2>
         {clock ? <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-300">Recording</span> : <CameraStateBadge state={camera.state} />}
