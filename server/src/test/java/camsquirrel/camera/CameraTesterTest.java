@@ -23,13 +23,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CameraTesterTest {
     private static final String SDP = "v=0\r\nm=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\nm=audio 0 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n";
     private ServerSocket server;
+    private Thread serving;
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private volatile String challenge = "Digest realm=\"cam\", nonce=\"abc\"";
 
     @BeforeEach
     void start() throws IOException {
         server = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
-        Thread.ofVirtual().start(() -> {
+        serving = Thread.ofVirtual().start(() -> {
             while (!server.isClosed()) {
                 try (Socket s = server.accept()) {
                     serve(s);
@@ -92,11 +93,12 @@ class CameraTesterTest {
     }
 
     @Test
-    void explainsTheProblem() throws IOException {
+    void explainsTheProblem() throws IOException, InterruptedException {
         assertEquals("The camera refused the username or the password.", test("Aladdin", "wrong", "/stream1").problem());
         assertEquals("This camera needs a username and a password.", test(null, null, "/stream1").problem());
         assertEquals("The camera has no stream /none.", test("Aladdin", "open sesame", "/none").problem());
         server.close();
+        serving.join(); // On Linux, the port accepts connections until the thread leaves accept().
         assertTrue(test("Aladdin", "open sesame", "/stream1").problem().contains("does not accept connections on port"));
     }
 }
