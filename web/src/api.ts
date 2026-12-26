@@ -281,8 +281,10 @@ export const getRecovery = () => call<Recovery>('GET', '/api/recovery');
 export const getRecoveryCodes = () => call<{ codes: string[] }>('POST', '/api/recovery/code');
 export const confirmRecoveryCode = () => call<Recovery>('POST', '/api/recovery/saved');
 export const restoreRecordings = (code: string) => call<Recovery>('POST', '/api/recovery/restore', { code });
+/** The times of a playback have fractions, which the server refuses. */
+const period = (from: number, to: number) => `from=${Math.round(from)}&to=${Math.round(to)}`;
 /** A file for any player. At most 10 minutes. */
-export const videoUrl = (camera: string, from: number, to: number) => `/api/cameras/${camera}/video.mp4?from=${from}&to=${to}`;
+export const videoUrl = (camera: string, from: number, to: number) => `/api/cameras/${camera}/video.mp4?${period(from, to)}`;
 
 export const getAuthState = () => call<{ setup: boolean; setupCode: boolean; user?: Me | null; unlockedSeconds: number }>('GET', '/api/auth/state');
 /** For the changes of an administrator, during 60 minutes. */
@@ -358,7 +360,7 @@ export const setUploadRules = ({ video, photos, photoSeconds, onlyPeople }: Uplo
   call<UploadRules>('PUT', '/api/settings/uploads', { video, photos, photoSeconds, onlyPeople });
 /** Newest first, at most 1000. Without a camera: of all cameras. */
 export const getEvents = (from: number, to: number, camera?: string) =>
-  call<MotionEvent[]>('GET', `/api/events?from=${from}&to=${to}${camera ? `&camera=${camera}` : ''}`);
+  call<MotionEvent[]>('GET', `/api/events?${period(from, to)}${camera ? `&camera=${camera}` : ''}`);
 export const photoUrl = (photo: Photo) => `/api/photos/${photo.id}.jpg`;
 /** Where a time bar of a camera has something to play. Epoch milliseconds. */
 export interface Recorded {
@@ -370,6 +372,6 @@ export interface Recorded {
 }
 
 export const getRecorded = (camera: string, from: number, to: number) =>
-  call<Recorded>('GET', `/api/cameras/${camera}/recorded?from=${from}&to=${to}`);
+  call<Recorded>('GET', `/api/cameras/${camera}/recorded?${period(from, to)}`);
 export const playlistUrl = (camera: string, from: number, to: number) =>
-  `/api/cameras/${camera}/playlist.m3u8?from=${from}&to=${to}`;
+  `/api/cameras/${camera}/playlist.m3u8?${period(from, to)}`;

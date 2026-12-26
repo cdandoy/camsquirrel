@@ -16,7 +16,7 @@ export interface Known extends Recorded {
 
 export async function loadRecorded(camera: string, from: number, to: number): Promise<Known> {
   const at = Date.now();
-  return { ...await getRecorded(camera, Math.round(from), Math.round(to)), from, to, at };
+  return { ...await getRecorded(camera, from, to), from, to, at };
 }
 
 /** The time to play in place of `time`: the same, or outside of a hole. null: there is no later recording. */

@@ -87,7 +87,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     const load = () => {
       const e = end ?? Date.now(), s = e - span;
       loadRecorded(camera.id, s, e).then((k) => current && setKnown(k), () => {});
-      getEvents(Math.round(s), Math.round(e), camera.id).then((v) => current && setEvents(v), () => {});
+      getEvents(s, e, camera.id).then((v) => current && setEvents(v), () => {});
     };
     load();
     const timer = setInterval(load, REFRESH_MS);
