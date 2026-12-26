@@ -189,7 +189,8 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
   const size = full.on ? tileSize(shown.length, layout === 'auto' ? undefined : Number(layout), full.size) : undefined;
 
   return (
-    <>
+    // At least as high as the page, for the bar at its bottom.
+    <div className="flex min-h-full flex-col">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="mr-auto text-xl font-semibold">{fromMotion ? 'Motion' : 'Live'}</h1>
         <Choice label="Per row" options={LAYOUTS} value={layout}
@@ -197,7 +198,7 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
         {shown.length > 0 && <button type="button" className="btn" title="Only the cameras, on the full screen (F)" onClick={() => enterFull()}><Maximize className="size-4" />Full screen</button>}
       </div>
       <div ref={full.element} data-full={full.on || undefined}
-        className={`group/live ${full.on ? 'fixed inset-0 z-50 flex flex-col bg-black' : ''}`}>
+        className={`group/live ${full.on ? 'fixed inset-0 z-50 flex flex-col bg-black' : 'flex grow flex-col gap-4'}`}>
         {clock && !single && <PlaybackBar key={clock.id} clock={clock} latest={latestPlayable} fullScreen={full.on} back={fromMotion ? 'Back to Motion' : 'Back to live'} onBack={leavePlayback} />}
         {shown.length === 0
           ? <div className="panel p-10 text-center text-muted">No camera is on. {admin && <Link to="/cameras" className="text-accent hover:underline">Add a camera</Link>}</div>
@@ -211,6 +212,6 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
           onSound={(on) => setSound(on ? single.id : undefined)} onPlay={playSingle} onLive={liveSingle} onClose={closeSingle} />}
         {bare && !full.native && <button type="button" aria-label="End the full screen" onClick={full.exit} className="absolute top-3 right-3 rounded bg-black/60 p-2"><X className="size-5" /></button>}
       </div>
-    </>
+    </div>
   );
 }

@@ -12,7 +12,7 @@ const BEFORE_MS = 30_000;
 
 const clockTime = (t: number) => new Date(t).toLocaleTimeString();
 
-/** The controls of the recordings that all cameras play together. Keys: left, right (with Shift: 1 s), space, Escape. */
+/** The controls of the recordings that all cameras play together, always visible at the bottom. Keys: left, right (with Shift: 1 s), space, Escape. */
 export function PlaybackBar({ clock, latest, fullScreen, back, onBack }: { clock: PlaybackClock; latest: () => number; fullScreen: boolean; back: string; onBack: () => void }) {
   const [time, setTime] = useState(() => clock.time());
   const [from, setFrom] = useState(() => clock.time() - BEFORE_MS);
@@ -81,14 +81,14 @@ export function PlaybackBar({ clock, latest, fullScreen, back, onBack }: { clock
 
   const percent = (t: number) => Math.min(100, Math.max(0, ((t - from) / SPAN_MS) * 100));
   return (
-    <div role="group" aria-label="Playback" className={`border-amber-500/40 bg-amber-500/10 p-2 text-sm ${fullScreen ? 'order-last border-t' : 'mb-4 rounded-lg border'}`}>
+    <div role="group" aria-label="Playback" className={`order-last border-t border-line bg-panel p-3 text-sm ${fullScreen ? '' : 'sticky -bottom-4 z-10 -mx-4 mt-auto -mb-4 lg:-bottom-6 lg:-mx-6 lg:-mb-6'}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto px-2 tabular-nums">Recording of <strong>{new Date(time).toLocaleString()}</strong></span>
         <button type="button" className="btn" aria-label="Back 10 seconds" title="Back 10 s (left arrow), 1 s with Shift" onClick={() => moveTo(clock.time() - STEP_MS)}><RotateCcw className="size-4" /></button>
         <button type="button" className="btn" aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (space)' : 'Pause (space)'} onClick={pause}>
           {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
         </button>
         <button type="button" className="btn" aria-label="Forward 10 seconds" title="Forward 10 s (right arrow), 1 s with Shift" onClick={() => moveTo(clock.time() + STEP_MS)}><RotateCw className="size-4" /></button>
+        <span className="mr-auto px-2 tabular-nums">{new Date(time).toLocaleString()}</span>
         <button type="button" className="btn btn-primary" title="Escape" onClick={onBack}>{back}</button>
       </div>
       <div className="mt-2 px-2">
