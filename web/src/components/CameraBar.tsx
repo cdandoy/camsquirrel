@@ -68,7 +68,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
   const to = end ?? now, from = to - span;
   const [known, setKnown] = useState<Known>();
   const [events, setEvents] = useState<MotionEvent[]>([]);
-  /** The time under the pointer, and during a drag also of the handle. */
+  /** The time under the pointer, and of the handle during a drag. */
   const [pointed, setPointed] = useState<number>();
   const [drag, setDrag] = useState<number>();
   const active = useActive();
@@ -159,7 +159,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
   };
 
   const skipHole = useEffectEvent(() => {
-    if (!clock) return;
+    if (!clock || drag !== undefined) return;
     const t = clock.time(), k = near.current;
     if (!k || t < k.from || t >= k.to) return;
     const target = playableAt(k, t, back.current);
@@ -201,22 +201,44 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
-  /** The playback starts at the end of the drag. */
+  /** The picture follows the handle. The clock stands still during the drag, and the playback goes on at its end. */
   const dragged = useRef<number>(undefined);
+  const held = useRef<PlaybackClock>(undefined);
+  const dragging = drag !== undefined;
+  useEffect(() => {
+    if (!dragging || !clock) return;
+    clock.setPaused(true);
+    held.current = clock;
+  }, [dragging, clock]);
+  const endDrag = useRef<() => void>(undefined);
+  useEffect(() => () => endDrag.current?.(), []); // Escape during a drag.
   const startDrag = (e: ReactPointerEvent<HTMLInputElement>) => {
     if (e.button) return;
     dragged.current = undefined;
     setDrag(time ?? to);
-    const stop = (commit: boolean) => () => {
+    const end = () => {
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('pointercancel', end);
+      endDrag.current = undefined;
+      held.current?.setPaused(paused);
+      held.current = undefined;
       setDrag(undefined);
       setPointed(undefined);
-      if (commit && dragged.current !== undefined) release(dragged.current);
     };
-    const up = stop(true), cancel = stop(false);
+    const up = () => {
+      end();
+      if (dragged.current !== undefined) release(dragged.current);
+    };
+    endDrag.current = end;
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('pointercancel', end);
+  };
+  const dragTo = (t: number) => {
+    dragged.current = t;
+    setDrag(t);
+    back.current = false;
+    // The newest seconds cannot be played yet. The release there goes live.
+    if (clock || t < latest()) onPlay(Math.min(t, latest()));
   };
   const release = useEffectEvent((t: number) => play(t));
   const point = (e: ReactPointerEvent<HTMLElement>) => {
@@ -273,7 +295,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
               {events.map((e) => <span key={e.id} data-motion className="absolute inset-y-0 min-w-0.5 bg-rose-500" style={part(e.startedAt, e.endedAt)} />)}
             </div>
             <input type="range" aria-label="Time" aria-valuetext={time === undefined ? 'Live' : dayTime(value)} min={from} max={to} step="any" value={value}
-              onPointerDown={startDrag} onChange={(e) => { const t = e.target.valueAsNumber; if (drag === undefined) play(t); else { dragged.current = t; setDrag(t); } }}
+              onPointerDown={startDrag} onChange={(e) => { const t = e.target.valueAsNumber; if (drag === undefined) play(t); else dragTo(t); }}
               className="time-slider absolute inset-0" />
           </div>
           <p className="flex justify-between text-xs text-slate-300 tabular-nums"><span>{dayTime(from)}</span><span>{end === undefined ? 'Now' : dayTime(to)}</span></p>
