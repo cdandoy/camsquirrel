@@ -282,7 +282,8 @@ export const confirmRecoveryCode = () => call<Recovery>('POST', '/api/recovery/s
 export const restoreRecordings = (code: string) => call<Recovery>('POST', '/api/recovery/restore', { code });
 /** The times of a playback have fractions, which the server refuses. */
 const period = (from: number, to: number) => `from=${Math.round(from)}&to=${Math.round(to)}`;
-/** A file for any player. At most 10 minutes. */
+export const MAX_VIDEO_MS = 10 * 60_000;
+/** A file for any player. At most 10 minutes: the server ignores the rest. */
 export const videoUrl = (camera: string, from: number, to: number) => `/api/cameras/${camera}/video.mp4?${period(from, to)}`;
 
 export const getAuthState = () => call<{ setup: boolean; setupCode: boolean; user?: Me | null; unlockedSeconds: number }>('GET', '/api/auth/state');

@@ -26,7 +26,8 @@ How CamSquirrel works, how to build it and how to configure it. For an overview,
 - `mobile/`: the app for phones, see below.
 - `web/`: React + Vite + Tailwind. Live view over WebRTC, playback with hls.js.
   A click on a camera shows only this one, on the full screen, with a time bar to go back: `components/CameraBar.tsx`. The bar
-  asks `/api/cameras/{id}/recorded` where there is something to play, and the playback skips the holes. The playback of a motion
+  asks `/api/cameras/{id}/recorded` where there is something to play, and the playback skips the holes. The button **Download**
+  (key D) changes the bar to choose a range of at most 10 minutes: `/api/cameras/{id}/video.mp4` makes the file. The playback of a motion
   shows all cameras at `/motion/play`, and its address also has the motion and the photo to return to.
 - MediaMTX pulls the RTSP streams, writes fMP4 segments of about 10 s and serves the live view. It calls
   the server when a segment is complete.
@@ -211,7 +212,7 @@ start, in `encryption.keys` in the data folder. The local recordings are not enc
 - The names of the objects are not encrypted. They show the camera ids and the times, and tell a restore all it needs:
   `install-<key id>/<camera>/<day>/<start>_<duration>_<header size>_<sound>_<m: motion, n: none>.csq`.
   A photo is `.../p<time>_<start of the motion>_<things>.csq`. What it shows is hidden with the key.
-- To get a normal video file, use the download button on the page Motion.
+- To get a normal video file, use the download button on the page Motion, or **Download** when one camera is on the full screen.
 
 ### Object Lock
 

@@ -6,9 +6,12 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -79,6 +82,22 @@ class SoundConverterTest {
         assertEquals(0, info.pcmTrack());
         assertEquals(4000, info.durationMs(), 100);
         assertTrue(new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.ISO_8859_1).contains("fLaC"));
+    }
+
+    @Test
+    void joinsOnlyTheChosenPart() throws IOException {
+        SoundConverter converter = converter("ffmpeg");
+        SoundConverter.Source sample = Fmp4InfoTest::sample;
+        assertEquals(8000, durationMs(converter.join(List.of(sample, sample), 0, 4000)), 400);
+        assertEquals(5000, durationMs(converter.join(List.of(sample, sample), 1500, 2500)), 500);
+        assertEquals(1000, durationMs(converter.join(List.of(sample), 1500, 2500)), 300);
+    }
+
+    /** What a player shows, from the header of the file. */
+    private static long durationMs(byte[] video) {
+        int header = new String(video, StandardCharsets.ISO_8859_1).indexOf("mvhd");
+        ByteBuffer b = ByteBuffer.wrap(video);
+        return b.getInt(header + 20) * 1000L / b.getInt(header + 16);
     }
 
     @Test

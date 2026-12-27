@@ -104,8 +104,14 @@ class SoundConverter implements SoundEditor {
         return result;
     }
 
-    /** One file that any player opens, from recordings that follow each other. */
-    byte[] join(List<Source> recordings) throws IOException {
+    /**
+     * One file that any player opens, from recordings that follow each other. The video is not encoded again: the file can
+     * have some more pictures before the start, back to a key frame, and tells the player not to show them.
+     *
+     * @param startMs the start in the first recording
+     * @param endMs   the end in the last recording
+     */
+    byte[] join(List<Source> recordings, long startMs, long endMs) throws IOException {
         Path dir = Files.createTempDirectory("camsquirrel-video");
         try {
             List<String> list = new ArrayList<>();
@@ -114,9 +120,10 @@ class SoundConverter implements SoundEditor {
                 Files.write(dir.resolve(name), recording.read());
                 list.add("file '" + name + "'");
             }
+            list.add("outpoint " + endMs + "ms");
             Files.write(dir.resolve("list.txt"), list);
             Path result = dir.resolve("video.mp4");
-            Process p = start(List.of("-f", "concat", "-i", dir.resolve("list.txt").toString(), "-map", "0:v", "-map", "0:a?",
+            Process p = start(List.of("-f", "concat", "-ss", startMs + "ms", "-i", dir.resolve("list.txt").toString(), "-map", "0:v", "-map", "0:a?",
                     "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", result.toString()));
             p.getOutputStream().close();
             p.getInputStream().readAllBytes();

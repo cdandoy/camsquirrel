@@ -114,10 +114,14 @@ class RecordingController {
     @Access(Access.Level.USER)
     HttpResponse<byte[]> video(HttpRequest<?> request, String cameraId, @QueryValue long from, @QueryValue long to) throws IOException {
         User.of(request).requireCamera(cameraId);
-        List<Segment> segments = repository.between(cameraId, from, Math.min(to, from + MAX_VIDEO_MS));
+        long end = Math.min(to, from + MAX_VIDEO_MS);
+        List<Segment> segments = repository.between(cameraId, from, end);
         if (segments.isEmpty()) return HttpResponse.notFound();
-        byte[] video = sound.join(segments.stream().map(s -> (SoundConverter.Source) () -> service.read(s, 0, Math.toIntExact(s.size())).bytes()).toList());
-        String name = cameraId + "-" + NAME.format(Instant.ofEpochMilli(segments.getFirst().startedAt())) + ".mp4";
+        Segment first = segments.getFirst(), last = segments.getLast();
+        long start = Math.max(from, first.startedAt());
+        byte[] video = sound.join(segments.stream().map(s -> (SoundConverter.Source) () -> service.read(s, 0, Math.toIntExact(s.size())).bytes()).toList(),
+                start - first.startedAt(), Math.min(end - last.startedAt(), last.durationMs()));
+        String name = cameraId + "-" + NAME.format(Instant.ofEpochMilli(start)) + ".mp4";
         return HttpResponse.ok(video).header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + name + "\"");
     }
 
