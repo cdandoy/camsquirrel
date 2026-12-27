@@ -223,7 +223,7 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
             </article>
           ))}</div>}
         {single && <CameraBar key={single.id} camera={single} clock={shownClock} latest={latestPlayable} sound={sound === single.id}
-          onSound={(on) => setSound(on ? single.id : undefined)} onPlay={playSingle} onLive={liveSingle} onClose={closeSingle} />}
+          onSound={(on) => setSound(on ? single.id : undefined)} onPlay={playSingle} onLive={liveSingle} onClose={closeSingle} onEscape={full.onEscape} />}
         {bare && !full.native && <button type="button" aria-label="End the full screen" onClick={full.exit} className="absolute top-3 right-3 rounded bg-black/60 p-2"><X className="size-5" /></button>}
       </div>
     </div>

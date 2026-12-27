@@ -81,10 +81,12 @@ function useActive() {
  * The controls over one camera on the full screen, with a time bar to go back. Without a clock, the camera is live.
  * Keys: left, right (with Shift: 1 s), space, D to choose a range for the download. There, left and right move an end of the range.
  */
-export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLive, onClose }: {
+export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLive, onClose, onEscape }: {
   camera: Camera; clock?: PlaybackClock; latest: () => number; sound: boolean; onSound: (on: boolean) => void;
   /** Plays the recording of this time. */
   onPlay: (time: number) => void; onLive: () => void; onClose: () => void;
+  /** What Escape does in place of the end of the full screen. */
+  onEscape: (action: (() => void) | undefined) => void;
 }) {
   const [now, setNow] = useState(Date.now);
   const [time, setTime] = useState(() => clock?.time());
@@ -261,6 +263,12 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     onPlay(b.time);
     setTime(b.time);
   }
+  const cancelRange = useEffectEvent(() => endRange());
+  useEffect(() => {
+    if (!selecting) return;
+    onEscape(() => cancelRange());
+    return () => onEscape(undefined);
+  }, [selecting, onEscape]);
   /** The picture follows the end of the range. */
   function moveEdge(which: Edge, t: number) {
     if (!range) return;
@@ -468,7 +476,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
             {empty ? <span className="text-muted">No recording in this range</span>
               // The range ends after the browser has followed the link.
               : <a href={videoUrl(camera.id, range.from, range.to)} download className="btn btn-primary" onClick={() => setTimeout(endRange)}><Download className="size-4" />Download range ({length(range.to - range.from)})</a>}
-            <button type="button" className={button} title="Cancel (D)" onClick={endRange}>Cancel</button>
+            <button type="button" className={button} title="Cancel (Escape or D)" onClick={endRange}>Cancel</button>
           </> : <>
             <span className="px-2 tabular-nums">{time === undefined ? 'Live' : new Date(time).toLocaleString()}</span>
             {clock && <button type="button" className="btn btn-primary" onClick={goLive}>Back to live</button>}
