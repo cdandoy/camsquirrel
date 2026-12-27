@@ -34,11 +34,13 @@ Two things to know:
 
 ## What you need
 
-- A Windows 10 or 11 PC (64-bit) that stays on.
+- A PC (64-bit) that stays on, with Windows 10 or 11, Ubuntu 22.04, Debian 11, or newer.
 - Cameras that offer an RTSP stream.
 - Optional: an account at Amazon S3 or a compatible storage.
 
-There is no installer to download yet. The [technical notes](docs/development.md) explain how to build it.
+**[Download CamSquirrel](https://github.com/cdandoy/camsquirrel/releases/latest)** for Windows or Linux. The same page explains how to install it.
+
+The [technical notes](docs/development.md) explain how it works and how to build it.
 
 ## License
 
