@@ -1,6 +1,7 @@
 import { Activity, LayoutGrid, PanelLeftClose, PanelLeftOpen, Settings, Video, type LucideIcon } from 'lucide-react';
-import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { NavLink, Outlet, useOutletContext } from 'react-router';
 import { useAuth } from '../auth';
 import { TopBar } from './TopBar';
 
@@ -19,10 +20,17 @@ function NavItem({ to, icon: Icon, label }: { to: string; icon: LucideIcon; labe
   );
 }
 
+/** The controls of a page, in the top row. */
+export function TopControls({ children }: { children: ReactNode }) {
+  const place = useOutletContext<HTMLElement | null>();
+  return place && createPortal(children, place);
+}
+
 /** Left navigation on a computer: with the names on a wide screen, unless the user collapses it. Bottom navigation on a phone. */
 export function Layout() {
   const { admin } = useAuth().user;
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === 'true');
+  const [controls, setControls] = useState<HTMLElement | null>(null);
   const collapse = () => {
     localStorage.setItem(COLLAPSED_KEY, String(!collapsed));
     setCollapsed(!collapsed);
@@ -46,8 +54,8 @@ export function Layout() {
         </button>
       </nav>
       <div className="flex min-h-0 min-w-0 grow flex-col">
-        <TopBar />
-        <main className="grow overflow-y-auto p-4 lg:p-6"><Outlet /></main>
+        <TopBar controls={setControls} />
+        <main className="grow overflow-y-auto p-4 lg:p-6"><Outlet context={controls} /></main>
       </div>
     </div>
   );

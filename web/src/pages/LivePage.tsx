@@ -6,6 +6,7 @@ import { useAuth } from '../auth';
 import { autoLayout, GAP, MIN_WIDTH, usePageSpace } from '../autoLayout';
 import { CameraBar } from '../components/CameraBar';
 import { CameraStateBadge } from '../components/CameraStateBadge';
+import { TopControls } from '../components/Layout';
 import { LiveVideo } from '../components/LiveVideo';
 import { NoPicture } from '../components/NoPicture';
 import { PlaybackBar } from '../components/PlaybackBar';
@@ -205,12 +206,12 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
   return (
     // At least as high as the page, for the bar at its bottom.
     <div className="flex min-h-full flex-col">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="mr-auto text-xl font-semibold">{fromMotion ? 'Motion' : 'Live'}</h1>
+      <h1 className="sr-only">{fromMotion ? 'Motion' : 'Live'}</h1>
+      <TopControls>
         <Choice label="Per row" options={LAYOUTS} value={layout}
           onChange={(l) => { setLayout(l as TileLayout); localStorage.setItem(STORAGE_KEY, l); }} />
         {shown.length > 0 && <button type="button" className="btn" title="Only the cameras, on the full screen (F)" onClick={() => enterFull()}><Maximize className="size-4" />Full screen</button>}
-      </div>
+      </TopControls>
       <div ref={full.element} data-full={full.on || undefined}
         className={`group/live ${full.on ? 'fixed inset-0 z-50 flex flex-col bg-black' : 'flex grow flex-col gap-4'}`}>
         {clock && !single && <PlaybackBar key={clock.id} clock={clock} latest={latestPlayable} fullScreen={full.on} back={fromMotion ? 'Back to Motion' : 'Back to live'} onBack={leavePlayback} />}
