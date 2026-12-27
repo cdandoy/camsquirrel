@@ -1,0 +1,18 @@
+# For one user: systemctl --user enable --now camsquirrel
+[Unit]
+Description=CamSquirrel
+ConditionPathExists=/opt/camsquirrel/bin/CamSquirrel
+
+[Service]
+ExecStart=/opt/camsquirrel/bin/CamSquirrel --background
+ExecStop=/opt/camsquirrel/bin/CamSquirrel --stop
+# It can start before the desktop: no icon next to the clock.
+UnsetEnvironment=DISPLAY WAYLAND_DISPLAY
+# CamSquirrel stops MediaMTX itself, after the last recording.
+KillMode=mixed
+# Also after an update, which stops it.
+Restart=on-failure
+RestartSec=20
+
+[Install]
+WantedBy=default.target

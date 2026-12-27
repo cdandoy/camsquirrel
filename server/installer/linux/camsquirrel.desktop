@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=CamSquirrel
+Comment=Your security cameras, recorded on your own computer
+Exec=/opt/camsquirrel/bin/CamSquirrel
+Icon=camsquirrel
+Categories=AudioVideo;Video;
+Actions=stop;
+
+[Desktop Action stop]
+Name=Quit (stops the recording)
+Exec=/opt/camsquirrel/bin/CamSquirrel --stop

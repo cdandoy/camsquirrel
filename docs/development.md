@@ -75,16 +75,33 @@ pnpm start                         # later: only the development server
 On the Android emulator, the address of this computer is `10.0.2.2`. The folder `mobile/android` is generated: change
 `app.json` or `plugins/` instead.
 
-## The installer for Windows
+## The installers
 
-`cd server && ./gradlew installer` makes `server/build/installer/CamSquirrel-Setup-<version>.exe`. It needs a JDK 25, Node with
+`cd server && ./gradlew installer` makes the installer for the system it runs on, in `server/build/installer`:
+`CamSquirrel-Setup-<version>.exe` on Windows, `camsquirrel_<version>_amd64.deb` on Linux. It needs a JDK 25, Node with
 pnpm, and an internet connection for the first build. The version is `appVersion` in `build.gradle`.
+On GitHub, the workflow **Build** makes both when it is started by hand.
+
+### Windows
 
 - The installer contains Java, MediaMTX, FFmpeg (LGPL build), the Visual C++ runtime and the recognition model: nothing else is necessary on the PC.
 - It installs for the current user in `%LOCALAPPDATA%\Programs\CamSquirrel`. Only the firewall rule needs an administrator.
 - CamSquirrel starts when this user signs in to Windows, and shows an icon next to the clock. **Before the sign-in, nothing is
   recorded.** The page is at http://127.0.0.1:5480, also for the phones in the network.
 - A new installer updates the old version. The uninstaller does not delete the data folder.
+
+### Linux
+
+- The package is for Debian 11, Ubuntu 22.04 and newer, and systems based on them, on a 64-bit PC (not ARM). It installs in `/opt/camsquirrel`.
+- **CamSquirrel** in the menu starts it and opens the page. "Quit" is in the menu of this entry, because many desktops show no icon next to the clock.
+- To start it at each sign-in: `systemctl --user enable --now camsquirrel`. To record also before the sign-in, for example on a server:
+  `sudo loginctl enable-linger $USER`.
+- With a firewall, the other devices need the ports 5480 (TCP) and 8483 (UDP): `sudo ufw allow 5480/tcp && sudo ufw allow 8483/udp`.
+- An update stops CamSquirrel. The service starts again by itself; without the service, start it again from the menu.
+- The removal does not delete the data folder.
+
+### Both
+
 - The logs are in `logs` in the data folder.
 - The installed application and the development server use the same data folder. Only one of them can run at a time.
 

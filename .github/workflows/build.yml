@@ -1,4 +1,4 @@
-# Each push: the tests, on Linux and Windows. By hand: also the installer for Windows. Not the mobile app.
+# Each push: the tests, on Linux and Windows. By hand: also the installers for Windows and Linux. Not the mobile app.
 name: Build
 on:
   push:
@@ -6,7 +6,7 @@ on:
     paths-ignore: ['mobile/**', '**.md']
   pull_request:
     paths-ignore: ['mobile/**', '**.md']
-  # By hand: also builds the installer, to download it from the page of the run.
+  # By hand: also builds the installers, to download them from the page of the run.
   workflow_dispatch:
 
 permissions:
@@ -61,10 +61,14 @@ jobs:
           retention-days: 3
 
   installer:
-    name: Installer for Windows
+    name: Installer (${{ matrix.os }})
     if: github.event_name == 'workflow_dispatch'
     needs: test
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest] # The programs also run on a newer Ubuntu than this one, not on an older one.
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -93,12 +97,18 @@ jobs:
         working-directory: server
         shell: bash
         run: ./gradlew --console=plain installer
+      - name: Install, start and remove the package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: server/installer/test-linux.sh server/build/installer/camsquirrel_*_amd64.deb
       # More than 200 MB: only for some days, because the storage of a private repository is limited.
       - name: Keep the installer
         uses: actions/upload-artifact@v7
         with:
-          name: CamSquirrel-Setup
-          path: server/build/installer/CamSquirrel-Setup-*.exe
+          name: CamSquirrel-${{ runner.os }}
+          path: |
+            server/build/installer/CamSquirrel-Setup-*.exe
+            server/build/installer/camsquirrel_*_amd64.deb
           if-no-files-found: error
           compression-level: 0
           retention-days: 3

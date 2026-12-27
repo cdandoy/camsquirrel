@@ -1,0 +1,13 @@
+#!/bin/sh
+# Before an update and before the removal: stops CamSquirrel, without a loss of the running recordings.
+set -e
+running() { pgrep -f '^/opt/camsquirrel/bin/CamSquirrel' > /dev/null; }
+if running; then
+    pkill -TERM -f '^/opt/camsquirrel/bin/CamSquirrel' || true
+    for i in $(seq 30); do
+        running || exit 0
+        sleep 1
+    done
+    echo "CamSquirrel is still running. Stop it, and try again." >&2
+    exit 1
+fi

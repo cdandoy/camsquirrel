@@ -1,13 +1,13 @@
 CamSquirrel contains these programs and libraries of others:
 
-FFmpeg 9.0 (ffmpeg.exe), LGPL 3, see licenses/ffmpeg.txt
+FFmpeg 9.0 (ffmpeg), LGPL 3, see licenses/ffmpeg.txt
   Built without changes by https://github.com/BtbN/FFmpeg-Builds, release autobuild-2026-10-31-12-59.
   Source code: https://github.com/FFmpeg/FFmpeg, commit 7adfbe40dc
-MediaMTX 1.23.0 (mediamtx.exe), MIT, see licenses/mediamtx.txt
+MediaMTX 1.23.0 (mediamtx), MIT, see licenses/mediamtx.txt
   https://github.com/bluenviron/mediamtx
 YOLOX-S (yolox_s.onnx), Apache License 2.0, see licenses/yolox.txt
   https://github.com/Megvii-BaseDetection/YOLOX
-Microsoft Visual C++ Runtime (msvcp140_1.dll), redistributable file of Microsoft Visual Studio, without changes
+Microsoft Visual C++ Runtime (msvcp140_1.dll, only on Windows), redistributable file of Microsoft Visual Studio, without changes
   https://visualstudio.microsoft.com/license-terms/
 Java (Amazon Corretto), GPL 2 with the Classpath Exception, see runtime/legal
   https://github.com/corretto

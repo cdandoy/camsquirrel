@@ -8,6 +8,7 @@ import io.micronaut.runtime.Micronaut;
 import io.micronaut.runtime.server.EmbeddedServer;
 
 import javax.swing.JOptionPane;
+import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -50,8 +51,10 @@ public class Application {
         } catch (RuntimeException e) {
             Throwable cause = e;
             while (cause.getCause() != null) cause = cause.getCause();
-            JOptionPane.showMessageDialog(null, "CamSquirrel cannot start.\n\n" + cause.getMessage() + "\n\nMore details are in " + dataDir.resolve("logs"),
-                    "CamSquirrel", JOptionPane.ERROR_MESSAGE);
+            String message = "CamSquirrel cannot start.\n\n" + cause.getMessage() + "\n\nMore details are in " + dataDir.resolve("logs");
+            // A Linux server has no screen.
+            if (GraphicsEnvironment.isHeadless()) System.err.println(message);
+            else JOptionPane.showMessageDialog(null, message, "CamSquirrel", JOptionPane.ERROR_MESSAGE);
             System.exit(1);
         }
     }

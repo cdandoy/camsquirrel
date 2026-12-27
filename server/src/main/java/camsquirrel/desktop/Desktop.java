@@ -43,7 +43,10 @@ public final class Desktop {
 
     public static void open(String page) {
         try {
-            java.awt.Desktop.getDesktop().browse(URI.create(page));
+            // Java opens a browser only on some desktops of Linux.
+            if (System.getProperty("os.name").equals("Linux")) {
+                new ProcessBuilder("xdg-open", page).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            } else java.awt.Desktop.getDesktop().browse(URI.create(page));
         } catch (IOException | RuntimeException e) {
             throw new IllegalStateException("Open " + page + " in a browser.", e);
         }

@@ -149,18 +149,29 @@ tasks.register("downloadYolox") {
     }
 }
 
-// FFmpeg for Windows: for "run" and for the installer. The other systems use the one in the PATH.
+// FFmpeg: for the installers, and on Windows also for "run" and the tests. There, the other systems use the one in the PATH.
 // The last build of October: BtbN keeps those of the last day of a month for two years. LGPL, without the GPL encoders.
-def ffmpegSource = ["https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-9.0.zip", "9d37c564e0d01c18cde184a079fa6ef04d7d2783ada41da81d04165cc8f1a650"]
+def ffmpegSources = [
+        "windows": ["https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-9.0.zip", "9d37c564e0d01c18cde184a079fa6ef04d7d2783ada41da81d04165cc8f1a650"],
+        "linux"  : ["https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-lgpl-9.0.tar.xz", "6046d6731b26f58887e953561551d254a6eec9fbca4100dfeab56e19af8328d5"],
+]
 def ffmpegDir = layout.buildDirectory.dir("ffmpeg/autobuild-2026-10-31").get().asFile
-def ffmpegBinary = new File(ffmpegDir, "ffmpeg.exe")
+def ffmpegBinary = new File(ffmpegDir, os == "windows" ? "ffmpeg.exe" : "ffmpeg")
 
 tasks.register("downloadFfmpeg") {
-    description = "Downloads FFmpeg for Windows and verifies its checksum."
+    description = "Downloads FFmpeg for this computer and verifies its checksum."
     outputs.files(ffmpegBinary, new File(ffmpegDir, "LICENSE.txt"))
     doLast {
+        def source = arch == "amd64" ? ffmpegSources[os] : null
+        if (source == null) throw new GradleException("No FFmpeg build for ${os}_${arch}")
         ffmpegDir.mkdirs()
-        def archive = fetch(ffmpegSource[0], ffmpegSource[1])
+        def archive = fetch(source[0], source[1])
+        if (os == "linux") { // Gradle cannot read .xz files.
+            def tar = new ProcessBuilder("tar", "-xJf", archive.path, "-C", ffmpegDir.path, "--strip-components=1", "--wildcards", "*/bin/ffmpeg", "*/LICENSE.txt").inheritIO().start()
+            if (tar.waitFor() != 0) throw new GradleException("Cannot unpack FFmpeg")
+            Files.move(new File(ffmpegDir, "bin/ffmpeg").toPath(), ffmpegBinary.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            return
+        }
         copy {
             from(zipTree(archive)) {
                 include("*/bin/ffmpeg.exe", "*/LICENSE.txt")
@@ -205,7 +216,8 @@ tasks.named("run") {
     if (local.exists()) systemProperty("micronaut.config.files", local.absolutePath)
 }
 
-// The installer for Windows: "gradlew installer" makes build/installer/CamSquirrel-Setup-<version>.exe.
+// "gradlew installer" makes the installer for this system: build/installer/CamSquirrel-Setup-<version>.exe on Windows,
+// build/installer/camsquirrel_<version>_amd64.deb on Linux.
 def appVersion = "0.1.0"
 def installerDir = layout.buildDirectory.dir("installer").get().asFile
 def installerDownloads = [
@@ -213,10 +225,10 @@ def installerDownloads = [
         "yolox.txt"    : ["https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/0.1.1rc0/LICENSE", "577c03d505ec80f667ebf96ebd0cc4f6825c817ca1088ee348c48aaabd51bd92"],
         // msvcp140_1.dll of Microsoft, for ONNX Runtime. Java brings the other files of the Visual C++ runtime: keep the same version (14.44).
         "msvc.zip"     : ["https://files.pythonhosted.org/packages/d2/48/7fb574a4bfa697574a7dc7105bc15ef6882125e7c77c794c5e73429de832/msvc_runtime-14.44.35112-cp314-cp314-win_amd64.whl", "af179a6c552070e660493765efd5856283af3fed971ddc3577203a7d3f1ee8e7"],
-]
+].findAll { os == "windows" || it.key == "yolox.txt" }
 
 tasks.register("downloadInstallerTools") {
-    description = "Downloads Inno Setup and the other files of the installer, and verifies their checksums."
+    description = "Downloads the other files of the installer, on Windows also Inno Setup, and verifies their checksums."
     def dir = new File(installerDir, "downloads")
     outputs.files(installerDownloads.keySet().collect { new File(dir, it) })
     doLast {
@@ -265,7 +277,7 @@ tasks.register("appImage", Exec) {
     outputs.dir(image)
     doFirst { delete(image) }
     // Windows looks for the libraries of a program next to its .exe file, not in "app".
-    doLast {
+    if (os == "windows") doLast {
         copy {
             from(zipTree(new File(installerDir, "downloads/msvc.zip"))) {
                 include("*.data/data/msvcp140_1.dll")
@@ -278,17 +290,18 @@ tasks.register("appImage", Exec) {
     }
     executable = "${System.getProperty('java.home')}/bin/jpackage"
     args("--type", "app-image", "--name", "CamSquirrel", "--app-version", appVersion, "--vendor", "CamSquirrel", "--description", "CamSquirrel",
-            "--icon", file("installer/camsquirrel.ico"), "--input", new File(installerDir, "files"), "--dest", image,
+            "--icon", file(os == "windows" ? "installer/camsquirrel.ico" : "../web/public/icon-192.png"), "--input", new File(installerDir, "files"), "--dest", image,
             "--main-jar", mainJar.get(), "--main-class", "camsquirrel.Application",
             // java.se: a missing module would only show later, in the feature that needs it.
-            "--add-modules", "java.se,jdk.unsupported,jdk.management,jdk.zipfs,jdk.net,jdk.jfr,jdk.crypto.mscapi",
+            "--add-modules", "java.se,jdk.unsupported,jdk.management,jdk.zipfs,jdk.net,jdk.jfr" + (os == "windows" ? ",jdk.crypto.mscapi" : ""),
             "--java-options", "--enable-native-access=ALL-UNNAMED",
             "--java-options", '-Dcamsquirrel.app-dir=$APPDIR',
+            "--java-options", "-Dcamsquirrel.exe=${os == 'windows' ? '.exe' : ''}",
             "--java-options", "-Dmicronaut.environments=installed",
             "--java-options", "-Dlogback.configurationFile=logback-installed.xml")
 }
 
-tasks.register("installer", Exec) {
+tasks.register("windowsInstaller", Exec) {
     description = "Makes the installer for Windows."
     dependsOn("appImage")
     def inno = new File(installerDir, "innosetup")
@@ -303,4 +316,52 @@ tasks.register("installer", Exec) {
         }
     }
     commandLine(new File(inno, "tools/ISCC.exe"), "/Qp", "/DVersion=$appVersion", "/DImage=${new File(installerDir, 'image/CamSquirrel')}", "/O$installerDir", file("installer/camsquirrel.iss"))
+}
+
+tasks.register("linuxInstaller", Exec) {
+    description = "Makes the package for Debian and Ubuntu."
+    dependsOn("appImage")
+    def root = new File(installerDir, "deb")
+    def deb = new File(installerDir, "camsquirrel_${appVersion}_amd64.deb")
+    inputs.dir(new File(installerDir, "image"))
+    inputs.dir("installer/linux")
+    outputs.file(deb)
+    doFirst {
+        if (os != "linux" || arch != "amd64") throw new GradleException("The package for Linux needs Linux on a 64-bit PC.")
+        delete(root)
+        copy {
+            into(root)
+            from(new File(installerDir, "image/CamSquirrel")) { into("opt/camsquirrel") }
+            from("installer/linux/camsquirrel.desktop") { into("usr/share/applications") }
+            from("installer/linux/camsquirrel.service") { into("usr/lib/systemd/user") }
+            from("../web/public/icon-192.png") {
+                into("usr/share/icons/hicolor/192x192/apps")
+                rename { "camsquirrel.png" }
+            }
+            from("../LICENSE.md") {
+                into("usr/share/doc/camsquirrel")
+                rename { "copyright" }
+            }
+        }
+        def size = 0L
+        root.eachFileRecurse(groovy.io.FileType.FILES) { size += it.length() }
+        copy {
+            into(new File(root, "DEBIAN"))
+            from("installer/linux/control") { filter { it.replace("@VERSION@", appVersion).replace("@SIZE@", (size.intdiv(1024)).toString()) } }
+            from("installer/linux/prerm")
+        }
+        // The same rights on each computer. Only the programs can be executed.
+        def programs = ["DEBIAN/prerm", "opt/camsquirrel/bin/CamSquirrel", "opt/camsquirrel/lib/app/mediamtx", "opt/camsquirrel/lib/app/ffmpeg",
+                        "opt/camsquirrel/lib/runtime/lib/jspawnhelper", "opt/camsquirrel/lib/runtime/lib/jexec"].collect { new File(root, it) }
+        root.eachFileRecurse {
+            def rights = it.directory || it in programs ? "rwxr-xr-x" : "rw-r--r--"
+            Files.setPosixFilePermissions(it.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString(rights))
+        }
+    }
+    commandLine("dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, deb)
+}
+
+tasks.register("installer") {
+    description = "Makes the installer for this system."
+    dependsOn(os == "windows" ? "windowsInstaller" : "linuxInstaller")
 }
