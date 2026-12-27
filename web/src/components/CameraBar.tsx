@@ -38,6 +38,15 @@ const dayTime = (t: number) => new Date(t).toDateString() === new Date().toDateS
 
 const length = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
+/** Where a range must start to be in the recording nearest to `t`: the same, if it is in one. In a short recording, it starts with it. */
+function nearestStart(known: Known, t: number, size: number) {
+  const starts = known.periods.map((p) => {
+    const first = Math.max(p.from, known.from);
+    return Math.max(first, Math.min(t, p.to - size));
+  });
+  return starts.length ? starts.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a)) : t;
+}
+
 type Edge = 'from' | 'to';
 interface Range { from: number; to: number }
 
@@ -135,10 +144,21 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     wasInside.current = false;
     show(e);
   }
-  /** To an earlier or later period. The range for the download goes with the bar, and keeps its place on it. */
+  /** The last search for a recording, until the user does something else with the range. */
+  const search = useRef<object>(undefined);
+  /** To an earlier or later period. The range for the download goes with the bar, to the recording nearest to its place on it. */
   function turn(e: number) {
     look(e);
-    if (range) placeRange(range.from + Math.min(e, Date.now()) - to);
+    if (!range) return;
+    const last = Math.min(e, Date.now()), size = range.to - range.from, t = Math.min(range.from + last - to, latest() - size);
+    const mine = search.current = {};
+    pauseAt(true);
+    setRange({ from: t, to: t + size });
+    loadRecorded(camera.id, last - span, last).then((k) => nearestStart(k, t, size), () => t).then((start) => {
+      if (search.current !== mine) return;
+      placeRange(start, size);
+      if (start + size > last) look(start + size); // Both ends stay on the bar.
+    });
   }
   /** undefined: the answer for this period is not there yet. */
   const current = known && Math.abs(known.to - to) < 2 * REFRESH_MS && Math.abs(known.to - known.from - span) < 1 ? known : undefined;
@@ -211,7 +231,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     s?.clock.setPaused(s.paused);
     if (s) setPaused(s.paused);
   };
-  useEffect(() => () => resume(), []); // Escape during the choice.
+  useEffect(() => () => { search.current = undefined; resume(); }, []); // Escape during the choice.
   function startRange() {
     if (drag !== undefined) return;
     const t = clock?.time(), last = latest();
@@ -230,6 +250,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     const b = before.current;
     if (!b) return;
     before.current = undefined;
+    search.current = undefined;
     setRange(undefined);
     setGrabbed(false);
     setMinutes(b.minutes);
@@ -245,6 +266,7 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     if (!range) return;
     const moved = which === 'from' ? Math.min(Math.max(t, range.to - MAX_VIDEO_MS), range.to - MIN_RANGE_MS)
       : Math.max(Math.min(t, range.from + MAX_VIDEO_MS, latest()), range.from + MIN_RANGE_MS);
+    search.current = undefined;
     setRange({ ...range, [which]: moved });
     setEdge(which);
     showEdge(moved);
@@ -254,11 +276,11 @@ export function CameraBar({ camera, clock, latest, sound, onSound, onPlay, onLiv
     if (!range) return;
     const size = range.to - range.from;
     // Both ends stay on the bar, if they were there before.
-    placeRange(Math.min(Math.max(t, Math.min(from, range.from)), Math.max(to - size, range.from)));
+    placeRange(Math.min(Math.max(t, Math.min(from, range.from)), Math.max(to - size, range.from)), size);
   }
-  function placeRange(t: number) {
-    if (!range) return;
-    const size = range.to - range.from, s = Math.min(t, latest() - size);
+  function placeRange(t: number, size: number) {
+    const s = Math.min(t, latest() - size);
+    search.current = undefined;
     setRange({ from: s, to: s + size });
     setEdge('from');
     showEdge(s);
