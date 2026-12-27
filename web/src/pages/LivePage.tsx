@@ -1,8 +1,9 @@
 import { Expand, Maximize, Volume2, VolumeX, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { getLiveSettings, type Camera, type Corner } from '../api';
 import { useAuth } from '../auth';
+import { autoLayout, GAP, MIN_WIDTH, usePageSpace } from '../autoLayout';
 import { CameraBar } from '../components/CameraBar';
 import { CameraStateBadge } from '../components/CameraStateBadge';
 import { LiveVideo } from '../components/LiveVideo';
@@ -21,6 +22,7 @@ const STORAGE_KEY = 'live-columns';
 const DETAILS_KEY = 'live-stream-details';
 
 const columns: Record<TileLayout, string> = {
+  // Only if the cameras do not all fit on the page, see autoLayout.
   auto: 'grid-cols-[repeat(auto-fit,minmax(min(100%,26rem),1fr))]',
   1: 'grid-cols-1',
   2: 'grid-cols-1 sm:grid-cols-2',
@@ -111,6 +113,9 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
   const [sound, setSound] = useState<string>();
   const [layout, setLayout] = useState(savedLayout);
   const full = useFullScreen<HTMLDivElement>();
+  const [area, setArea] = useState<HTMLDivElement | null>(null);
+  const space = usePageSpace(area);
+  const areaRef = useCallback((e: HTMLDivElement | null) => { full.area.current = e; setArea(e); }, [full.area]);
   /** The only camera on the full screen. undefined: all. */
   const [only, setOnly] = useState<string>();
   /** The full screen showed all cameras before, and shows them again after the only one. */
@@ -186,7 +191,16 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
 
   /** Without buttons. One camera alone has a time bar. */
   const bare = full.on && !single;
-  const size = full.on ? tileSize(shown.length, layout === 'auto' ? undefined : Number(layout), full.size) : undefined;
+  const gap = full.on ? 0 : GAP;
+  const auto = layout !== 'auto' ? undefined : full.on ? autoLayout(shown.length, full.size) : space && autoLayout(shown.length, space, GAP, MIN_WIDTH);
+  // On the full screen, tileSize centers the last row if all pictures have the same size.
+  const grid = auto && (!full.on || auto.span > 1) ? auto : undefined;
+  const size = full.on && !grid ? tileSize(shown.length, layout === 'auto' ? undefined : Number(layout), full.size) : undefined;
+  const gridStyle: CSSProperties | undefined = grid && {
+    gridTemplateColumns: `repeat(${grid.columns}, ${grid.width}px)`, gridAutoRows: (grid.width * 9) / 16, columnGap: gap, rowGap: (gap * 9) / 16,
+  };
+  const areaClass = grid ? `grid justify-center ${full.on ? 'min-h-0 flex-1 content-center overflow-hidden' : 'grow content-start'}`
+    : full.on ? 'flex min-h-0 flex-1 flex-wrap content-center justify-center overflow-hidden' : `grid grow content-start gap-4 ${columns[layout]}`;
 
   return (
     // At least as high as the page, for the bar at its bottom.
@@ -202,8 +216,8 @@ export function LivePage({ fromMotion = false }: { fromMotion?: boolean }) {
         {clock && !single && <PlaybackBar key={clock.id} clock={clock} latest={latestPlayable} fullScreen={full.on} back={fromMotion ? 'Back to Motion' : 'Back to live'} onBack={leavePlayback} />}
         {shown.length === 0
           ? <div className="panel p-10 text-center text-muted">No camera is on. {admin && <Link to="/cameras" className="text-accent hover:underline">Add a camera</Link>}</div>
-          : <div ref={full.area} className={full.on ? 'flex min-h-0 flex-1 flex-wrap content-center justify-center overflow-hidden' : `grid gap-4 ${columns[layout]}`}>{shown.map((c) => (
-            <article key={c.id} style={size} className={full.on ? 'flex' : 'flex self-start overflow-hidden rounded-xl border border-line'}>
+          : <div ref={areaRef} style={gridStyle} className={areaClass}>{shown.map((c, i) => (
+            <article key={c.id} style={grid && i === 0 ? { gridArea: `span ${grid.span} / span ${grid.span}` } : size} className={full.on ? 'flex' : 'flex self-start overflow-hidden rounded-xl border border-line'}>
               <Tile camera={c} clock={shownClock} sound={sound === c.id} position={namePosition} bare={bare} alone={!!single} onSound={(on) => setSound(on ? c.id : undefined)}
                 onExpand={() => enterFull(c.id)} />
             </article>
