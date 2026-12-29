@@ -17,9 +17,9 @@ const SCREENS: { id: Screen; label: string; icon: 'view-grid-outline' | 'motion-
   { id: 'live', label: 'Live', icon: 'view-grid-outline' }, { id: 'motion', label: 'Motion', icon: 'motion-sensor' },
 ];
 
-/** Stays at the top, with the menu. */
-export function TopBar({ screen, session: { server, user, onScreen, onSignedOut }, onError, children }: {
-  screen: Screen; session: Session; onError: (message: string) => void; children?: ReactNode;
+/** Stays at the top, with the menu. `side`: at the left, where a phone in landscape has more space. */
+export function TopBar({ screen, session: { server, user, onScreen, onSignedOut }, onError, side = false, children }: {
+  screen: Screen; session: Session; onError: (message: string) => void; side?: boolean; children?: ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
   const insets = useSafeAreaInsets();
@@ -29,7 +29,7 @@ export function TopBar({ screen, session: { server, user, onScreen, onSignedOut 
     signOut(server).then(onSignedOut, (e) => onError(e instanceof Error ? e.message : String(e)));
   }
   return (
-    <View style={[styles.bar, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View style={[styles.bar, { paddingTop: insets.top, paddingLeft: insets.left }, side ? styles.side : { paddingRight: insets.right }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Menu" onPress={() => setMenu(true)} style={styles.menuButton}>
         <MaterialCommunityIcons name="menu" size={26} color={colors.text} />
       </Pressable>
@@ -60,6 +60,7 @@ export function TopBar({ screen, session: { server, user, onScreen, onSignedOut 
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.panel, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  side: { flexDirection: 'column', borderBottomWidth: 0, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.line },
   menuButton: { width: 52, height: 48, alignItems: 'center', justifyContent: 'center' },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
   menu: { position: 'absolute', minWidth: 240, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel, overflow: 'hidden' },

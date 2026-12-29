@@ -11,7 +11,7 @@ export interface Camera {
   id: string;
   name: string;
   state: 'ONLINE' | 'OFFLINE' | 'LOGIN_REFUSED' | 'DISABLED';
-  stream?: { width: number; height: number } | null;
+  stream?: { width: number; height: number; audioCodec?: string | null } | null;
 }
 
 /** Width by height of the picture. */
@@ -157,13 +157,31 @@ export async function getNamePosition(server: string): Promise<Corner> {
   return (await (await request(server, 'GET', '/api/settings/live')).json()).namePosition;
 }
 
-/** Newest first. The times are epoch milliseconds. */
-export async function getEvents(server: string, from: number, to: number): Promise<MotionEvent[]> {
-  return (await request(server, 'GET', `/api/events?from=${from}&to=${to}`)).json();
+/** Newest first, of one camera or of all. The times are epoch milliseconds. */
+export async function getEvents(server: string, from: number, to: number, camera?: string): Promise<MotionEvent[]> {
+  return (await request(server, 'GET', `/api/events?from=${from}&to=${to}${camera ? `&camera=${camera}` : ''}`)).json();
+}
+
+/** Where a time bar of a camera has something to play. */
+export interface Recorded {
+  /** The end of the last recording before the period, at most its start. null: there is none. */
+  previous?: number | null;
+  /** The start of the first recording after the period. */
+  next?: number | null;
+  periods: { from: number; to: number }[];
+}
+
+export async function getRecorded(server: string, camera: string, from: number, to: number): Promise<Recorded> {
+  return (await request(server, 'GET', `/api/cameras/${camera}/recorded?from=${from}&to=${to}`)).json();
+}
+
+export interface Segment {
+  startedAt: number;
+  durationMs: number;
 }
 
 /** The recorded files of this time, oldest first. */
-export async function getSegments(server: string, camera: string, from: number, to: number): Promise<{ startedAt: number; durationMs: number }[]> {
+export async function getSegments(server: string, camera: string, from: number, to: number): Promise<Segment[]> {
   return (await request(server, 'GET', `/api/cameras/${camera}/segments?from=${from}&to=${to}`)).json();
 }
 

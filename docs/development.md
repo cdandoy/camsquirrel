@@ -62,7 +62,8 @@ For the second worktree, replace `ws1` by `ws2` and each port `31xx` by `32xx`.
 ## Mobile app
 
 `mobile/` is a React Native app (Expo) for Android and iOS. Sign in, watch the cameras live, and see the motions of a day with their
-photos and recordings. Portrait shows all cameras; landscape shows one on the full screen: a swipe shows the next one, and two fingers zoom.
+photos and recordings. Live shows all cameras, as large as possible in portrait and in landscape (`autoLayout.ts`, as on the web page). A touch on a camera
+shows only this one, with a time bar to go back: a swipe shows the next one at the same time, and two fingers zoom. `playback.ts` tells the player what to play.
 It uses the same API as the web page. The connection is not encrypted yet, so it is only for your own network.
 
 You need the Android SDK (`ANDROID_HOME`) and JDK 21 (`JAVA_HOME`). Expo Go does not work, because WebRTC is native code.
